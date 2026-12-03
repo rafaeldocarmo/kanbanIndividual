@@ -15,13 +15,14 @@ import {
   OmErrorEditor,
   type OmErrorValues,
 } from "@/components/om/om-error-editor";
-import { OmAssigneePicker } from "@/components/om/om-assignee";
+import { TeamPicker } from "@/components/team/assignee-picker";
+import { JourneyPicker } from "@/components/om/om-journeys";
 import { useTeam } from "@/components/team/team-provider";
 import { Markdown } from "@/lib/markdown";
-import { omStatusLabel } from "@/lib/types";
+import { omStatusLabel, type OmErrorView } from "@/lib/types";
 import { stalenessFrom } from "@/lib/team";
 import { cn } from "@/lib/utils";
-import type { Journey, OmError } from "@/db/schema";
+import type { Journey } from "@/db/schema";
 
 export function OmDialog({
   open,
@@ -31,15 +32,17 @@ export function OmDialog({
   handlers,
   onSave,
   onAssign,
+  onJourneys,
   onDelete,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  error: OmError | null;
+  error: OmErrorView | null;
   journeys: Journey[];
   handlers: string[];
   onSave: (values: OmErrorValues) => void;
-  onAssign: (assigneeId: string | null) => void;
+  onAssign: (ids: string[]) => void;
+  onJourneys: (ids: string[]) => void;
   onDelete: () => void;
 }) {
   const { member } = useTeam();
@@ -51,7 +54,6 @@ export function OmDialog({
 
   if (!error) return null;
 
-  const journey = journeys.find((j) => j.id === error.journeyId);
   const createdBy = member(error.createdById)?.name;
   const stale =
     error.status === "defeito"
@@ -80,11 +82,16 @@ export function OmDialog({
         ) : (
           <>
             <DialogHeader className="pr-10">
-              <div className="flex items-center gap-2 text-[11px] text-[var(--color-muted-foreground)]">
+              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--color-muted-foreground)]">
                 <span className="rounded-full bg-[var(--color-muted)] px-2 py-0.5">
                   {omStatusLabel(error.status)}
                 </span>
-                <span>{journey?.name ?? "Sem jornada"}</span>
+                <JourneyPicker
+                  journeys={journeys}
+                  ids={error.journeyIds}
+                  onChange={onJourneys}
+                  empty="texto"
+                />
                 {error.defectId && (
                   <span className="flex items-center gap-1 text-[var(--color-foreground)]">
                     <Bug className="h-3 w-3" />
@@ -106,13 +113,17 @@ export function OmDialog({
             )}
 
             <footer className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--color-border)] pt-3 text-[11px] text-[var(--color-muted-foreground)]">
-              <OmAssigneePicker
-                assigneeId={error.assigneeId}
+              <TeamPicker
+                ids={error.assigneeIds}
                 onChange={onAssign}
                 size={22}
+                reserve={2}
               />
               <span>
-                {member(error.assigneeId)?.name ?? "Sem responsável"}
+                {error.assigneeIds
+                  .map((id) => member(id)?.name)
+                  .filter(Boolean)
+                  .join(", ") || "Sem responsável"}
               </span>
               <span aria-hidden>·</span>
               <span>

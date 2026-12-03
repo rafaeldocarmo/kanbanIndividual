@@ -11,19 +11,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { PeopleToggle } from "@/components/team/people-toggle";
 import { useTeam } from "@/components/team/team-provider";
-import { Avatar } from "@/components/ui/badge";
-import { OM_ERROR_STATUSES } from "@/lib/types";
-import type { Journey, OmError, OmErrorStatus } from "@/db/schema";
-
-const SEM_JORNADA = "__sem__";
-const SEM_RESPONSAVEL = "__ninguem__";
+import { OM_ERROR_STATUSES, type OmErrorView } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import type { Journey, OmErrorStatus } from "@/db/schema";
 
 export type OmErrorValues = {
   symptom: string;
   detail: string | null;
-  journeyId: string | null;
-  assigneeId: string | null;
+  journeyIds: string[];
+  assigneeIds: string[];
   status: OmErrorStatus;
   handledBy: string | null;
   defectId: string | null;
@@ -37,7 +35,7 @@ export function OmErrorEditor({
   onCancel,
   onSave,
 }: {
-  error: OmError;
+  error: OmErrorView;
   journeys: Journey[];
   /** Nomes já usados em "quem trata", para sugerir enquanto digita. */
   handlers: string[];
@@ -47,8 +45,8 @@ export function OmErrorEditor({
   const { me, team } = useTeam();
   const [symptom, setSymptom] = React.useState(error.symptom);
   const [detail, setDetail] = React.useState(error.detail ?? "");
-  const [journeyId, setJourneyId] = React.useState(error.journeyId);
-  const [assigneeId, setAssigneeId] = React.useState(error.assigneeId);
+  const [journeyIds, setJourneyIds] = React.useState(error.journeyIds);
+  const [assigneeIds, setAssigneeIds] = React.useState(error.assigneeIds);
   const [status, setStatus] = React.useState<OmErrorStatus>(error.status);
   const [handledBy, setHandledBy] = React.useState(error.handledBy ?? "");
   const [defectId, setDefectId] = React.useState(error.defectId ?? "");
@@ -60,6 +58,13 @@ export function OmErrorEditor({
     return [...nomes];
   }, [team, handlers]);
 
+  const toggleJourney = (id: string) => {
+    const next = journeyIds.includes(id)
+      ? journeyIds.filter((j) => j !== id)
+      : [...journeyIds, id];
+    setJourneyIds(journeys.filter((j) => next.includes(j.id)).map((j) => j.id));
+  };
+
   const submit = () => {
     const s = symptom.trim();
     if (!s) {
@@ -70,8 +75,8 @@ export function OmErrorEditor({
     onSave({
       symptom: s,
       detail: detail.trim() || null,
-      journeyId,
-      assigneeId,
+      journeyIds,
+      assigneeIds,
       status,
       handledBy: handledBy.trim() || null,
       defectId: defectId.trim() || null,
@@ -80,7 +85,7 @@ export function OmErrorEditor({
   };
 
   return (
-    <div className="grid gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-4 shadow-sm sm:p-5">
+    <div className="grid gap-3">
       <Textarea
         ref={symptomRef}
         value={symptom}
@@ -90,51 +95,46 @@ export function OmErrorEditor({
         maxLength={300}
       />
 
-      <div className="flex flex-wrap gap-2">
-        <Select
-          value={journeyId ?? SEM_JORNADA}
-          onValueChange={(v) => setJourneyId(v === SEM_JORNADA ? null : v)}
-        >
-          <SelectTrigger className="w-[150px]">
-            <SelectValue placeholder="Jornada" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={SEM_JORNADA}>Sem jornada</SelectItem>
-            {journeys.map((j) => (
-              <SelectItem key={j.id} value={j.id}>
+      <div className="grid gap-1.5">
+        <label className="text-xs font-medium text-[var(--color-muted-foreground)]">
+          Responsáveis
+        </label>
+        <PeopleToggle value={assigneeIds} onChange={setAssigneeIds} showNames />
+      </div>
+
+      <div className="grid gap-1.5">
+        <label className="text-xs font-medium text-[var(--color-muted-foreground)]">
+          Jornadas
+        </label>
+        <div role="group" aria-label="Jornadas" className="flex flex-wrap gap-1">
+          {journeys.map((j) => {
+            const on = journeyIds.includes(j.id);
+            return (
+              <button
+                key={j.id}
+                type="button"
+                onClick={() => toggleJourney(j.id)}
+                aria-pressed={on}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-sm transition",
+                  on
+                    ? "bg-[var(--color-card)] ring-1 ring-[var(--color-ring)]"
+                    : "text-[var(--color-muted-foreground)] opacity-70 hover:opacity-100",
+                )}
+              >
                 {j.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-        <Select
-          value={assigneeId ?? SEM_RESPONSAVEL}
-          onValueChange={(v) =>
-            setAssigneeId(v === SEM_RESPONSAVEL ? null : v)
-          }
-        >
-          <SelectTrigger className="w-[165px]">
-            <SelectValue placeholder="Responsável" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={SEM_RESPONSAVEL}>Sem responsável</SelectItem>
-            {team.map((m) => (
-              <SelectItem key={m.id} value={m.id}>
-                <span className="flex items-center gap-2">
-                  <Avatar initials={m.initials} hue={m.hue} size={18} />
-                  {m.name}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-
+      <div className="flex flex-wrap gap-2">
         <Select
           value={status}
           onValueChange={(v) => setStatus(v as OmErrorStatus)}
         >
-          <SelectTrigger className="w-[150px]">
+          <SelectTrigger className="w-[165px]">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -146,20 +146,19 @@ export function OmErrorEditor({
           </SelectContent>
         </Select>
 
-        <div className="flex min-w-[170px] flex-1 flex-col gap-1">
-          <Input
-            value={handledBy}
-            onChange={(e) => setHandledBy(e.target.value)}
-            placeholder="Quem trata (equipe ou externo)"
-            list="om-handlers"
-            maxLength={80}
-          />
-          <datalist id="om-handlers">
-            {sugestoes.map((nome) => (
-              <option key={nome} value={nome} />
-            ))}
-          </datalist>
-        </div>
+        <Input
+          value={handledBy}
+          onChange={(e) => setHandledBy(e.target.value)}
+          placeholder="Quem trata fora (DXC, MOBILE…)"
+          list="om-handlers"
+          className="w-[210px]"
+          maxLength={80}
+        />
+        <datalist id="om-handlers">
+          {sugestoes.map((nome) => (
+            <option key={nome} value={nome} />
+          ))}
+        </datalist>
 
         <Input
           value={defectId}

@@ -70,9 +70,15 @@ export const OM_ERROR_STATUSES: { id: OmErrorStatus; label: string }[] = [
 export const omStatusLabel = (status: OmErrorStatus) =>
   OM_ERROR_STATUSES.find((s) => s.id === status)?.label ?? status;
 
+/** Erro do OM com as listas que vêm das tabelas de ligação. */
+export type OmErrorView = OmError & {
+  assigneeIds: string[];
+  journeyIds: string[];
+};
+
 export type OmErrorsBootstrap = {
   journeys: Journey[];
-  items: OmError[];
+  items: OmErrorView[];
 };
 
 export type GroupBy = "status" | "journey" | "assignee";

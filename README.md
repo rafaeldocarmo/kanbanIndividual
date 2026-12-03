@@ -66,8 +66,9 @@ O responsável é o eixo da interface: as duas perguntas são "o que é meu?" e 
 - **Kanban OM** (`/om`): quadro dos erros do OM, em aba própria. Colunas
   **Backlog · Em análise · Pendente Terceiros · Pendente N3 · Defeito criado**,
   arrastar move e reordena (fractional indexing, como as atividades). Cartão
-  com sintoma, responsável da equipe (avatar, trocado em um clique na ficha),
-  jornada, quem trata do lado de fora (DXC, MOBILE…), número do defeito
+  com sintoma, **um ou mais responsáveis** e **uma ou mais jornadas** —
+  trocados no próprio cartão, sem abrir nada, no mesmo padrão do Kanban —,
+  quem trata do lado de fora (DXC, MOBILE…), número do defeito
   (DFT/INC) e "há X dias" parado — exceto em "Defeito criado". Clicar abre a
   ficha, com causa e contexto em markdown. Alterna **Lista/Quadro** (na URL,
   como no Kanban): a lista agrupa por status, mostra o sintoma inteiro e vem
@@ -95,9 +96,11 @@ activity_comments  (id, activity_id, author_id?, content, created_at)
 saved_queries(id, title, query, position, created_at, updated_at)
 knowledge    (id, title, content, journey_id?, kind,
               created_at, created_by?, updated_at, updated_by?)
-om_errors    (id, symptom, detail?, journey_id?, assignee_id?, status,
-              position numeric, handled_by?, defect_id?, fixed_at?,
+om_errors    (id, symptom, detail?, status, position numeric,
+              handled_by?, defect_id?, fixed_at?,
               created_at, created_by?, updated_at, updated_by?)
+om_error_assignees (om_error_id, assignee_id)   ← um ou mais responsáveis
+om_error_journeys  (om_error_id, journey_id)    ← uma ou mais jornadas
 ```
 
 - `stages` em tabela própria → novas etapas sem migration
@@ -124,7 +127,8 @@ src/
     app-shell.tsx          -- estado client (busca/view/group/dialog)
     knowledge/             -- KnowledgeShell (useOptimistic), lista, painel e editor
     om/                    -- OmShell, quadro e lista (dnd-kit compartilhado em
-                              om-move.ts), cartão, diálogo e editor
+                              om-move.ts), cartão, diálogo, editor e seletor
+                              de jornadas; o de pessoas é o TeamPicker do Kanban
     toolbar.tsx            -- busca, agrupar, alternar visão, novo
     list-view.tsx          -- agrupamento dinâmico
     board-view.tsx         -- DnD com @dnd-kit

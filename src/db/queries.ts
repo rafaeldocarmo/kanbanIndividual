@@ -7,13 +7,15 @@ import {
   assignees,
   journeys,
   knowledge,
+  omErrorAssignees,
+  omErrorJourneys,
   omErrors,
   savedQueries,
   stages,
 } from "./schema";
 import { asc, eq, sql, desc } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
-import type { CommentEntry } from "@/lib/types";
+import type { CommentEntry, OmErrorView } from "@/lib/types";
 
 /**
  * Tags do Data Cache. As leituras abaixo ficam em cache (sem ida ao banco a
@@ -213,11 +215,49 @@ export const getKnowledge = unstable_cache(
 );
 
 // Ordem das colunas do quadro: posição dentro de cada status.
-export const getOmErrors = unstable_cache(
-  async () => db.select().from(omErrors).orderBy(asc(omErrors.position)),
-  ["om-errors"],
-  { tags: [CACHE_TAGS.omErrors] },
-);
+export const getOmErrors = unstable_cache(_getOmErrors, ["om-errors"], {
+  // Depende dos erros + metadados (equipe e jornadas entram nas listas).
+  tags: [CACHE_TAGS.omErrors, CACHE_TAGS.meta],
+});
+
+async function _getOmErrors(): Promise<OmErrorView[]> {
+  const [rows, assigneeRows, journeyRows] = await Promise.all([
+    db.select().from(omErrors).orderBy(asc(omErrors.position)),
+    // Na ordem da equipe (a mesma de getAssignees).
+    db
+      .select({
+        omErrorId: omErrorAssignees.omErrorId,
+        assigneeId: omErrorAssignees.assigneeId,
+      })
+      .from(omErrorAssignees)
+      .innerJoin(assignees, eq(assignees.id, omErrorAssignees.assigneeId))
+      .orderBy(sql`${assignees.name} = 'Outros'`, asc(assignees.name)),
+    db
+      .select({
+        omErrorId: omErrorJourneys.omErrorId,
+        journeyId: omErrorJourneys.journeyId,
+      })
+      .from(omErrorJourneys)
+      .innerJoin(journeys, eq(journeys.id, omErrorJourneys.journeyId))
+      .orderBy(asc(journeys.name)),
+  ]);
+
+  const push = <T,>(map: Map<string, T[]>, key: string, value: T) => {
+    const arr = map.get(key);
+    if (arr) arr.push(value);
+    else map.set(key, [value]);
+  };
+  const porErro = new Map<string, string[]>();
+  for (const r of assigneeRows) push(porErro, r.omErrorId, r.assigneeId);
+  const jornadas = new Map<string, string[]>();
+  for (const r of journeyRows) push(jornadas, r.omErrorId, r.journeyId);
+
+  return rows.map((r) => ({
+    ...r,
+    assigneeIds: porErro.get(r.id) ?? [],
+    journeyIds: jornadas.get(r.id) ?? [],
+  }));
+}
 
 /** Fim da coluna, para o cartão novo entrar embaixo. */
 export async function nextPositionForOmStatus(status: string): Promise<number> {

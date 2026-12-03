@@ -22,7 +22,8 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Bug, ChevronDown, ChevronRight, GripVertical } from "lucide-react";
-import { PersonAvatar } from "@/components/team/assignee-picker";
+import { TeamPicker } from "@/components/team/assignee-picker";
+import { JourneyPicker } from "@/components/om/om-journeys";
 import {
   groupByStatus,
   resolveMove,
@@ -32,16 +33,21 @@ import {
 import { OM_ERROR_STATUSES } from "@/lib/types";
 import { stalenessFrom } from "@/lib/team";
 import { cn } from "@/lib/utils";
-import type { Journey, OmError, OmErrorStatus } from "@/db/schema";
+import type { OmErrorView } from "@/lib/types";
+import type { Journey, OmErrorStatus } from "@/db/schema";
 
 function Row({
   error,
   journeys,
   onClick,
+  onAssign,
+  onJourneys,
 }: {
-  error: OmError;
+  error: OmErrorView;
   journeys: Journey[];
-  onClick: (error: OmError) => void;
+  onClick: (error: OmErrorView) => void;
+  onAssign: (error: OmErrorView, ids: string[]) => void;
+  onJourneys: (error: OmErrorView, ids: string[]) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: error.id, data: { type: "card", status: error.status } });
@@ -51,7 +57,6 @@ function Row({
     opacity: isDragging ? 0.4 : undefined,
   };
 
-  const journey = journeys.find((j) => j.id === error.journeyId);
   const stale =
     error.status === "defeito"
       ? null
@@ -73,7 +78,12 @@ function Row({
       </button>
 
       <span className="mt-0.5">
-        <PersonAvatar id={error.assigneeId} size={20} />
+        <TeamPicker
+          ids={error.assigneeIds}
+          size={20}
+          reserve={2}
+          onChange={(ids) => onAssign(error, ids)}
+        />
       </span>
 
       <button
@@ -91,11 +101,11 @@ function Row({
           </span>
         )}
         {error.handledBy && <span className="truncate">{error.handledBy}</span>}
-        {journey && (
-          <span className="rounded-full border border-[var(--color-border)] px-1.5 py-0.5">
-            {journey.name}
-          </span>
-        )}
+        <JourneyPicker
+          journeys={journeys}
+          ids={error.journeyIds}
+          onChange={(ids) => onJourneys(error, ids)}
+        />
         {stale && (
           <span
             className={cn(
@@ -121,14 +131,18 @@ function Group({
   collapsed,
   onToggle,
   onCardClick,
+  onAssign,
+  onJourneys,
 }: {
   status: OmErrorStatus;
   label: string;
-  items: OmError[];
+  items: OmErrorView[];
   journeys: Journey[];
   collapsed: boolean;
   onToggle: () => void;
-  onCardClick: (error: OmError) => void;
+  onCardClick: (error: OmErrorView) => void;
+  onAssign: (error: OmErrorView, ids: string[]) => void;
+  onJourneys: (error: OmErrorView, ids: string[]) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `group:${status}`,
@@ -169,6 +183,8 @@ function Group({
                 error={error}
                 journeys={journeys}
                 onClick={onCardClick}
+                onAssign={onAssign}
+                onJourneys={onJourneys}
               />
             ))}
           </div>
@@ -182,11 +198,15 @@ export function OmList({
   items,
   journeys,
   onCardClick,
+  onAssign,
+  onJourneys,
   onMove,
 }: {
-  items: OmError[];
+  items: OmErrorView[];
   journeys: Journey[];
-  onCardClick: (error: OmError) => void;
+  onCardClick: (error: OmErrorView) => void;
+  onAssign: (error: OmErrorView, ids: string[]) => void;
+  onJourneys: (error: OmErrorView, ids: string[]) => void;
   onMove: (move: OmMove) => void;
 }) {
   const [activeId, setActiveId] = React.useState<string | null>(null);
@@ -270,6 +290,8 @@ export function OmList({
               setCollapsed((c) => ({ ...c, [s.id]: !c[s.id] }))
             }
             onCardClick={onCardClick}
+            onAssign={onAssign}
+            onJourneys={onJourneys}
           />
         ))}
       </div>

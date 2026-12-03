@@ -118,31 +118,29 @@ export function AvatarStack({
 }
 
 /**
- * Responsáveis direto na linha/cartão. Clicar no nome = handoff em 1 clique
- * (fica só essa pessoa); o botão ao lado adiciona ou remove sem trocar.
+ * Responsáveis direto na linha/cartão, sem abrir nada. Clicar no nome =
+ * handoff em 1 clique (fica só essa pessoa); o botão ao lado adiciona ou
+ * remove sem trocar. Serve ao Kanban e ao Kanban OM.
  */
-export function AssigneePicker({
-  activity,
+export function TeamPicker({
+  ids,
+  onChange,
   size = 24,
   reserve = 1,
 }: {
-  activity: ActivityView;
+  ids: string[];
+  /** Recebe os ids já na ordem da equipe. */
+  onChange: (ids: string[]) => void;
   size?: number;
   reserve?: number;
 }) {
   const { team, me } = useTeam();
-  const { mutate } = useActivitiesContext();
-  const ids = activity.assigneeIds;
   const names = team.filter((m) => ids.includes(m.id)).map((m) => m.name);
 
   const setIds = (next: string[]) => {
-    // Sempre na ordem da equipe.
     const ordered = team.filter((m) => next.includes(m.id)).map((m) => m.id);
     if (ordered.join() === ids.join()) return;
-    mutate(
-      { type: "patch", id: activity.id, patch: { assigneeIds: ordered } },
-      () => assignActivity({ id: activity.id, assigneeIds: ordered }),
-    );
+    onChange(ordered);
   };
 
   return (
@@ -216,5 +214,31 @@ export function AssigneePicker({
         </DropdownMenuContent>
       </DropdownMenu>
     </Isolate>
+  );
+}
+
+/** O seletor acima ligado a uma atividade do Kanban. */
+export function AssigneePicker({
+  activity,
+  size = 24,
+  reserve = 1,
+}: {
+  activity: ActivityView;
+  size?: number;
+  reserve?: number;
+}) {
+  const { mutate } = useActivitiesContext();
+  return (
+    <TeamPicker
+      ids={activity.assigneeIds}
+      size={size}
+      reserve={reserve}
+      onChange={(assigneeIds) =>
+        mutate(
+          { type: "patch", id: activity.id, patch: { assigneeIds } },
+          () => assignActivity({ id: activity.id, assigneeIds }),
+        )
+      }
+    />
   );
 }

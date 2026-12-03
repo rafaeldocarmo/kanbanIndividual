@@ -23,20 +23,20 @@ import {
   createOmError,
   deleteOmError,
   moveOmError,
+  setOmJourneys,
   updateOmError,
 } from "@/app/actions/om-errors";
-import type { OmErrorsBootstrap, ViewMode } from "@/lib/types";
+import type { OmErrorsBootstrap, OmErrorView, ViewMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import type { OmError } from "@/db/schema";
 
 const ALL = "all";
 const SEM_JORNADA = "sem";
 const SEM_RESPONSAVEL = "ninguem";
 const VIEWS: ViewMode[] = ["list", "board"];
 
-type Mutation = { op: "upsert"; item: OmError } | { op: "delete"; id: string };
+type Mutation = { op: "upsert"; item: OmErrorView } | { op: "delete"; id: string };
 
-function reducer(state: OmError[], action: Mutation): OmError[] {
+function reducer(state: OmErrorView[], action: Mutation): OmErrorView[] {
   const next =
     action.op === "delete"
       ? state.filter((e) => e.id !== action.id)
@@ -104,12 +104,18 @@ export function OmShell({
     const q = search.trim().toLowerCase();
     return items.filter((e) => {
       if (journey !== ALL) {
-        const key = e.journeyId ?? SEM_JORNADA;
-        if (key !== journey) return false;
+        const bate =
+          journey === SEM_JORNADA
+            ? e.journeyIds.length === 0
+            : e.journeyIds.includes(journey);
+        if (!bate) return false;
       }
       if (assignee !== ALL) {
-        const key = e.assigneeId ?? SEM_RESPONSAVEL;
-        if (key !== assignee) return false;
+        const bate =
+          assignee === SEM_RESPONSAVEL
+            ? e.assigneeIds.length === 0
+            : e.assigneeIds.includes(assignee);
+        if (!bate) return false;
       }
       if (!q) return true;
       return [
@@ -117,7 +123,7 @@ export function OmShell({
         e.detail,
         e.handledBy,
         e.defectId,
-        member(e.assigneeId)?.name,
+        ...e.assigneeIds.map((id) => member(id)?.name),
       ].some((t) => t?.toLowerCase().includes(q));
     });
   }, [items, journey, assignee, search, member]);
@@ -136,12 +142,12 @@ export function OmShell({
     const last = items
       .filter((e) => e.status === "backlog")
       .reduce((max, e) => Math.max(max, Number(e.position)), 0);
-    const item: OmError = {
+    const item: OmErrorView = {
       id: crypto.randomUUID(),
       symptom,
       detail: null,
-      journeyId: null,
-      assigneeId: me.id,
+      journeyIds: [],
+      assigneeIds: [me.id],
       status: "backlog",
       handledBy: null,
       defectId: null,
@@ -162,7 +168,7 @@ export function OmShell({
   const move = (m: OmMove) => {
     const current = items.find((e) => e.id === m.id);
     if (!current) return;
-    const item: OmError = {
+    const item: OmErrorView = {
       ...current,
       status: m.status,
       position: m.position,
@@ -181,7 +187,7 @@ export function OmShell({
 
   const save = (values: OmErrorValues) => {
     if (!open) return;
-    const item: OmError = {
+    const item: OmErrorView = {
       ...open,
       ...values,
       updatedAt: new Date(),
@@ -192,16 +198,28 @@ export function OmShell({
     );
   };
 
-  const assign = (assigneeId: string | null) => {
-    if (!open) return;
-    const item: OmError = {
-      ...open,
-      assigneeId,
+  /** Trocar responsáveis de qualquer cartão, sem abrir a ficha. */
+  const assign = (error: OmErrorView, assigneeIds: string[]) => {
+    const item: OmErrorView = {
+      ...error,
+      assigneeIds,
       updatedAt: new Date(),
       updatedById: me?.id ?? null,
     };
     mutate({ op: "upsert", item }, () =>
-      assignOmError({ id: open.id, assigneeId }),
+      assignOmError({ id: error.id, assigneeIds }),
+    );
+  };
+
+  const setJourneys = (error: OmErrorView, journeyIds: string[]) => {
+    const item: OmErrorView = {
+      ...error,
+      journeyIds,
+      updatedAt: new Date(),
+      updatedById: me?.id ?? null,
+    };
+    mutate({ op: "upsert", item }, () =>
+      setOmJourneys({ id: error.id, journeyIds }),
     );
   };
 
@@ -311,6 +329,8 @@ export function OmShell({
             items={filtered}
             journeys={data.journeys}
             onCardClick={(error) => setOpenId(error.id)}
+            onAssign={assign}
+            onJourneys={setJourneys}
             onMove={move}
           />
         ) : (
@@ -318,6 +338,8 @@ export function OmShell({
             items={filtered}
             journeys={data.journeys}
             onCardClick={(error) => setOpenId(error.id)}
+            onAssign={assign}
+            onJourneys={setJourneys}
             onMove={move}
           />
         )}
@@ -329,7 +351,8 @@ export function OmShell({
           journeys={data.journeys}
           handlers={handlers}
           onSave={save}
-          onAssign={assign}
+          onAssign={(ids) => open && assign(open, ids)}
+          onJourneys={(ids) => open && setJourneys(open, ids)}
           onDelete={remove}
         />
       </div>

@@ -75,8 +75,8 @@ const omStatus = z.enum(["backlog", "analise", "terceiros", "n3", "defeito"]);
 export const omErrorInput = z.object({
   symptom: z.string().trim().min(1, "Descreva o erro").max(300),
   detail: z.string().trim().max(20000).nullable(),
-  journeyId: z.string().uuid().nullable(),
-  assigneeId: z.string().uuid().nullable(),
+  journeyIds: z.array(z.string().uuid()).max(20),
+  assigneeIds: z.array(z.string().uuid()).max(20),
   status: omStatus,
   defectId: z
     .string()
@@ -101,7 +101,12 @@ export type OmErrorInput = z.infer<typeof omErrorInput>;
 
 export const omAssignInput = z.object({
   id: z.string().uuid(),
-  assigneeId: z.string().uuid().nullable(),
+  assigneeIds: z.array(z.string().uuid()).max(20),
+});
+
+export const omJourneysInput = z.object({
+  id: z.string().uuid(),
+  journeyIds: z.array(z.string().uuid()).max(20),
 });
 
 /** Arrastar no quadro: muda a coluna e/ou a ordem dentro dela. */

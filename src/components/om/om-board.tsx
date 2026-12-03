@@ -28,7 +28,8 @@ import {
 } from "@/components/om/om-move";
 import { OM_ERROR_STATUSES } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import type { Journey, OmError, OmErrorStatus } from "@/db/schema";
+import type { OmErrorView } from "@/lib/types";
+import type { Journey, OmErrorStatus } from "@/db/schema";
 
 function Column({
   status,
@@ -36,12 +37,16 @@ function Column({
   items,
   journeys,
   onCardClick,
+  onAssign,
+  onJourneys,
 }: {
   status: OmErrorStatus;
   label: string;
-  items: OmError[];
+  items: OmErrorView[];
   journeys: Journey[];
-  onCardClick: (error: OmError) => void;
+  onCardClick: (error: OmErrorView) => void;
+  onAssign: (error: OmErrorView, ids: string[]) => void;
+  onJourneys: (error: OmErrorView, ids: string[]) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `col:${status}`,
@@ -73,6 +78,8 @@ function Column({
               error={error}
               journeys={journeys}
               onClick={onCardClick}
+              onAssign={onAssign}
+              onJourneys={onJourneys}
             />
           ))}
         </div>
@@ -85,11 +92,15 @@ export function OmBoard({
   items,
   journeys,
   onCardClick,
+  onAssign,
+  onJourneys,
   onMove,
 }: {
-  items: OmError[];
+  items: OmErrorView[];
   journeys: Journey[];
-  onCardClick: (error: OmError) => void;
+  onCardClick: (error: OmErrorView) => void;
+  onAssign: (error: OmErrorView, ids: string[]) => void;
+  onJourneys: (error: OmErrorView, ids: string[]) => void;
   onMove: (move: OmMove) => void;
 }) {
   const [activeId, setActiveId] = React.useState<string | null>(null);
@@ -165,6 +176,8 @@ export function OmBoard({
             items={byStatus.get(s.id) ?? []}
             journeys={journeys}
             onCardClick={onCardClick}
+            onAssign={onAssign}
+            onJourneys={onJourneys}
           />
         ))}
       </div>
@@ -175,6 +188,8 @@ export function OmBoard({
               error={activeError}
               journeys={journeys}
               onClick={() => {}}
+              onAssign={() => {}}
+              onJourneys={() => {}}
               dragging
             />
           </div>

@@ -1,7 +1,8 @@
 import { arrayMove } from "@dnd-kit/sortable";
 import { OM_ERROR_STATUSES } from "@/lib/types";
 import { positionBetween } from "@/lib/utils";
-import type { OmError, OmErrorStatus } from "@/db/schema";
+import type { OmErrorView } from "@/lib/types";
+import type { OmErrorStatus } from "@/db/schema";
 
 /**
  * Conta do arraste, compartilhada pelo quadro e pela lista: as duas visões
@@ -19,15 +20,15 @@ export type OmMove = {
 /** O que está embaixo do cursor: uma coluna/grupo ou outro cartão. */
 export type OverInfo = { id: string; type?: string; status?: string };
 
-export function groupByStatus(items: OmError[]) {
-  const map = new Map<OmErrorStatus, OmError[]>();
+export function groupByStatus(items: OmErrorView[]) {
+  const map = new Map<OmErrorStatus, OmErrorView[]>();
   for (const s of OM_ERROR_STATUSES) map.set(s.id, []);
   for (const e of items) map.get(e.status)?.push(e);
   return map;
 }
 
 export function statusOfOver(
-  items: OmError[],
+  items: OmErrorView[],
   over: OverInfo,
 ): OmErrorStatus | undefined {
   if (over.type === "column") return over.status as OmErrorStatus;
@@ -39,8 +40,8 @@ export function statusOfOver(
  * `original` é o estado real. Devolve null quando nada muda.
  */
 export function resolveMove(
-  effective: OmError[],
-  original: OmError,
+  effective: OmErrorView[],
+  original: OmErrorView,
   over: OverInfo,
 ): OmMove | null {
   const status = statusOfOver(effective, over);
@@ -53,7 +54,7 @@ export function resolveMove(
       ? shown.length - 1
       : shown.findIndex((e) => e.id === over.id);
 
-  let final: OmError[];
+  let final: OmErrorView[];
   if (oldIndex >= 0) {
     final = overIndex >= 0 ? arrayMove(shown, oldIndex, overIndex) : shown;
   } else {

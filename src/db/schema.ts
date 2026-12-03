@@ -246,13 +246,6 @@ export const omErrors = pgTable(
     symptom: text("symptom").notNull(),
     /** Causa, contexto, o que já se investigou. */
     detail: text("detail"),
-    journeyId: uuid("journey_id").references(() => journeys.id, {
-      onDelete: "set null",
-    }),
-    /** Quem na equipe acompanha o erro. */
-    assigneeId: uuid("assignee_id").references(() => assignees.id, {
-      onDelete: "set null",
-    }),
     status: omStatusEnum("status").notNull().default("backlog"),
     /** Quem trata: nome de alguém da equipe ou externo (ex.: "DXC"). */
     handledBy: text("handled_by"),
@@ -277,19 +270,46 @@ export const omErrors = pgTable(
   (t) => ({
     statusIdx: index("om_errors_status_idx").on(t.status),
     positionIdx: index("om_errors_position_idx").on(t.status, t.position),
-    assigneeIdx: index("om_errors_assignee_idx").on(t.assigneeId),
   }),
 );
 
-export const omErrorsRelations = relations(omErrors, ({ one }) => ({
-  journey: one(journeys, {
-    fields: [omErrors.journeyId],
-    references: [journeys.id],
+/** Responsáveis do erro — um ou mais, como nas atividades. */
+export const omErrorAssignees = pgTable(
+  "om_error_assignees",
+  {
+    omErrorId: uuid("om_error_id")
+      .notNull()
+      .references(() => omErrors.id, { onDelete: "cascade" }),
+    assigneeId: uuid("assignee_id")
+      .notNull()
+      .references(() => assignees.id, { onDelete: "cascade" }),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.omErrorId, t.assigneeId] }),
+    assigneeIdx: index("om_error_assignees_assignee_idx").on(t.assigneeId),
   }),
-  assignee: one(assignees, {
-    fields: [omErrors.assigneeId],
-    references: [assignees.id],
+);
+
+/** Jornadas afetadas pelo erro — um erro pode bater em várias. */
+export const omErrorJourneys = pgTable(
+  "om_error_journeys",
+  {
+    omErrorId: uuid("om_error_id")
+      .notNull()
+      .references(() => omErrors.id, { onDelete: "cascade" }),
+    journeyId: uuid("journey_id")
+      .notNull()
+      .references(() => journeys.id, { onDelete: "cascade" }),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.omErrorId, t.journeyId] }),
+    journeyIdx: index("om_error_journeys_journey_idx").on(t.journeyId),
   }),
+);
+
+export const omErrorsRelations = relations(omErrors, ({ many }) => ({
+  assignees: many(omErrorAssignees),
+  journeys: many(omErrorJourneys),
 }));
 
 // --- Legado: Notas & Lembretes e "Foco do dia" ---

@@ -1,21 +1,61 @@
 "use server";
 
 import { db } from "@/db/client";
-import { omErrors } from "@/db/schema";
+import { omErrorAssignees, omErrorJourneys, omErrors } from "@/db/schema";
 import { CACHE_TAGS, nextPositionForOmStatus } from "@/db/queries";
 import { getCurrentUserId } from "@/lib/current-user";
-import { omAssignInput, omErrorInput, omMoveInput } from "@/lib/validators";
+import {
+  omAssignInput,
+  omErrorInput,
+  omJourneysInput,
+  omMoveInput,
+} from "@/lib/validators";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { eq } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
+type Stmt = BatchItem<"pg">;
 
 const NO_IDENTITY = "Escolha quem você é no topo para escrever";
 
 function revalidateOmErrors() {
   revalidateTag(CACHE_TAGS.omErrors);
   revalidatePath("/om");
+}
+
+/** Executa tudo numa ida só ao banco, de forma atômica. */
+async function runAll(stmts: Stmt[]) {
+  if (stmts.length > 0) await db.batch(stmts as [Stmt, ...Stmt[]]);
+}
+
+/** Troca o conjunto de responsáveis do erro. */
+function setAssigneesStmts(omErrorId: string, ids: string[]): Stmt[] {
+  const clear = db
+    .delete(omErrorAssignees)
+    .where(eq(omErrorAssignees.omErrorId, omErrorId));
+  if (ids.length === 0) return [clear];
+  return [
+    clear,
+    db
+      .insert(omErrorAssignees)
+      .values(ids.map((assigneeId) => ({ omErrorId, assigneeId }))),
+  ];
+}
+
+/** Troca o conjunto de jornadas do erro. */
+function setJourneysStmts(omErrorId: string, ids: string[]): Stmt[] {
+  const clear = db
+    .delete(omErrorJourneys)
+    .where(eq(omErrorJourneys.omErrorId, omErrorId));
+  if (ids.length === 0) return [clear];
+  return [
+    clear,
+    db
+      .insert(omErrorJourneys)
+      .values(ids.map((journeyId) => ({ omErrorId, journeyId }))),
+  ];
 }
 
 const createSchema = z.object({
@@ -34,15 +74,17 @@ export async function createOmError(input: unknown): Promise<ActionResult> {
     nextPositionForOmStatus("backlog"),
   ]);
   if (!me) return { ok: false, error: NO_IDENTITY };
-  await db.insert(omErrors).values({
-    id: parsed.data.id,
-    symptom: parsed.data.symptom,
-    position: position.toString(),
+  await runAll([
+    db.insert(omErrors).values({
+      id: parsed.data.id,
+      symptom: parsed.data.symptom,
+      position: position.toString(),
+      createdById: me,
+      updatedById: me,
+    }),
     // Quem registra acompanha, até passar para outra pessoa.
-    assigneeId: me,
-    createdById: me,
-    updatedById: me,
-  });
+    ...setAssigneesStmts(parsed.data.id, [me]).slice(1),
+  ]);
   revalidateOmErrors();
   return { ok: true };
 }
@@ -56,27 +98,45 @@ export async function updateOmError(input: unknown): Promise<ActionResult> {
   }
   const me = await getCurrentUserId();
   if (!me) return { ok: false, error: NO_IDENTITY };
-  const { id, ...values } = parsed.data;
-  await db
-    .update(omErrors)
-    .set({ ...values, updatedAt: new Date(), updatedById: me })
-    .where(eq(omErrors.id, id));
+  const { id, assigneeIds, journeyIds, ...values } = parsed.data;
+  await runAll([
+    db
+      .update(omErrors)
+      .set({ ...values, updatedAt: new Date(), updatedById: me })
+      .where(eq(omErrors.id, id)),
+    ...setAssigneesStmts(id, assigneeIds),
+    ...setJourneysStmts(id, journeyIds),
+  ]);
   revalidateOmErrors();
   return { ok: true };
 }
 
-/** Trocar o responsável sem abrir o formulário. */
+/** Trocar responsáveis direto no cartão, sem abrir a ficha. */
 export async function assignOmError(input: unknown): Promise<ActionResult> {
   const parsed = omAssignInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Responsável inválido" };
-  await db
-    .update(omErrors)
-    .set({
-      assigneeId: parsed.data.assigneeId,
-      updatedAt: new Date(),
-      updatedById: await getCurrentUserId(),
-    })
-    .where(eq(omErrors.id, parsed.data.id));
+  await runAll([
+    db
+      .update(omErrors)
+      .set({ updatedAt: new Date(), updatedById: await getCurrentUserId() })
+      .where(eq(omErrors.id, parsed.data.id)),
+    ...setAssigneesStmts(parsed.data.id, parsed.data.assigneeIds),
+  ]);
+  revalidateOmErrors();
+  return { ok: true };
+}
+
+/** Trocar jornadas direto no cartão. */
+export async function setOmJourneys(input: unknown): Promise<ActionResult> {
+  const parsed = omJourneysInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Jornada inválida" };
+  await runAll([
+    db
+      .update(omErrors)
+      .set({ updatedAt: new Date(), updatedById: await getCurrentUserId() })
+      .where(eq(omErrors.id, parsed.data.id)),
+    ...setJourneysStmts(parsed.data.id, parsed.data.journeyIds),
+  ]);
   revalidateOmErrors();
   return { ok: true };
 }
@@ -107,8 +167,7 @@ export async function moveOmError(input: unknown): Promise<ActionResult> {
           .limit(1)
       : Promise.resolve([] as { position: string }[]),
   ]);
-  // Arrastar não exige identidade, como no Kanban principal: quem passou pelo
-  // quadro sem escolher o nome ainda consegue organizar as colunas.
+  // Arrastar não exige identidade, como no Kanban principal.
 
   const before = beforeRow[0]?.position ? Number(beforeRow[0].position) : null;
   const after = afterRow[0]?.position ? Number(afterRow[0].position) : null;
