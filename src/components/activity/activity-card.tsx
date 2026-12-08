@@ -22,11 +22,17 @@ type Props = {
 };
 
 function ActivityCardImpl({ activity, dragId, onClick, dragging }: Props) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({
-      id: dragId ?? activity.id,
-      data: { type: "activity", stageId: activity.stageId },
-    });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: dragId ?? activity.id,
+    data: { type: "activity", stageId: activity.stageId },
+  });
 
   const style: React.CSSProperties = {
     transform: CSS.Translate.toString(transform),
@@ -60,9 +66,11 @@ function ActivityCardImpl({ activity, dragId, onClick, dragging }: Props) {
           />
         </span>
         <div className="flex-1 leading-snug">
-          {activity.journeyName && (
+          {activity.journeyNames.length > 0 && (
             <>
-              <span className="font-semibold">{activity.journeyName}</span>
+              <span className="font-semibold">
+                {activity.journeyNames.join(" · ")}
+              </span>
               <span className="text-[var(--color-muted-foreground)]"> — </span>
             </>
           )}

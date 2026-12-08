@@ -17,6 +17,7 @@ import { createActivity } from "@/app/actions/activities";
 import { useActivitiesContext } from "@/components/app-shell";
 import { useTeam } from "@/components/team/team-provider";
 import { PeopleToggle } from "@/components/team/people-toggle";
+import { JourneyToggle } from "@/components/journeys";
 import { DONE_STAGE } from "@/lib/team";
 import { cn, priorityColor } from "@/lib/utils";
 
@@ -26,15 +27,13 @@ type Props = {
   assignees: Assignee[];
 };
 
-const NONE = "__none__";
-
 export function QuickAdd({ stages, journeys }: Props) {
   const { mutate } = useActivitiesContext();
   const { me } = useTeam();
   const [name, setName] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [stageId, setStageId] = React.useState(stages[0]?.id ?? "");
-  const [journeyId, setJourneyId] = React.useState<string | null>(null);
+  const [journeyIds, setJourneyIds] = React.useState<string[]>([]);
   // Em equipe, quem cria normalmente é quem pega: padrão = você.
   const mine = React.useMemo(() => (me ? [me.id] : []), [me]);
   const [assigneeIds, setAssigneeIds] = React.useState<string[]>(mine);
@@ -67,7 +66,7 @@ export function QuickAdd({ stages, journeys }: Props) {
   const reset = () => {
     setName("");
     setStatus("");
-    setJourneyId(null);
+    setJourneyIds([]);
     setAssigneeIds(mine);
     setPriority("medium");
     setStageId(stages[0]?.id ?? "");
@@ -86,7 +85,7 @@ export function QuickAdd({ stages, journeys }: Props) {
     }
 
     const stage = stages.find((s) => s.id === stageId);
-    const journey = journeyId ? journeys.find((j) => j.id === journeyId) : null;
+    const jornadas = journeys.filter((j) => journeyIds.includes(j.id));
     const initialStatusTrim = status.trim();
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
@@ -108,7 +107,8 @@ export function QuickAdd({ stages, journeys }: Props) {
       priority,
       position: "9999999999",
       stageId,
-      journeyId,
+      journeyIds: jornadas.map((j) => j.id),
+      journeyNames: jornadas.map((j) => j.name),
       assigneeIds,
       blockedBy: null,
       completedAt: stage?.name === DONE_STAGE ? now : null,
@@ -117,8 +117,6 @@ export function QuickAdd({ stages, journeys }: Props) {
       updatedById: me?.id ?? null,
       stageName: stage?.name ?? null,
       stageColor: stage?.color ?? null,
-      journeyName: journey?.name ?? null,
-      journeyColor: journey?.color ?? null,
       statusUpdates: statusHistory,
       lastStatus: initialStatusTrim || null,
       comments: [],
@@ -128,7 +126,7 @@ export function QuickAdd({ stages, journeys }: Props) {
       createActivity({
         name: trimmedName,
         stageId,
-        journeyId,
+        journeyIds,
         assigneeIds,
         priority,
         initialStatus: initialStatusTrim || null,
@@ -232,23 +230,14 @@ export function QuickAdd({ stages, journeys }: Props) {
                 </SelectContent>
               </Select>
 
-              <Select
-                value={journeyId ?? NONE}
-                onValueChange={(v) => setJourneyId(v === NONE ? null : v)}
-              >
-                <SelectTrigger className="h-9 w-[150px] gap-1.5 border-transparent bg-[var(--color-card)] hover:bg-[var(--color-card)]/70">
-                  <Route className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted-foreground)]" />
-                  <SelectValue placeholder="Jornada" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Sem jornada</SelectItem>
-                  {journeys.map((j) => (
-                    <SelectItem key={j.id} value={j.id}>
-                      {j.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <span className="flex items-center gap-1.5">
+                <Route className="h-3.5 w-3.5 shrink-0 text-[var(--color-muted-foreground)]" />
+                <JourneyToggle
+                  journeys={journeys}
+                  value={journeyIds}
+                  onChange={setJourneyIds}
+                />
+              </span>
 
               <div className="hidden h-6 w-px bg-[var(--color-border)] sm:block" />
 

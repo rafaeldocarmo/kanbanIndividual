@@ -72,6 +72,11 @@ export const activities = pgTable(
     stageId: uuid("stage_id")
       .notNull()
       .references(() => stages.id, { onDelete: "restrict" }),
+    /**
+     * @deprecated Legado, congelado desde 08/12/2026. As jornadas (uma ou
+     * mais) ficam em `activity_journeys`. A coluna fica no banco só porque o
+     * app publicado ainda a lê até o próximo deploy.
+     */
     journeyId: uuid("journey_id").references(() => journeys.id, {
       onDelete: "set null",
     }),
@@ -102,8 +107,24 @@ export const activities = pgTable(
   },
   (t) => ({
     stageIdx: index("activities_stage_idx").on(t.stageId, t.position),
-    journeyIdx: index("activities_journey_idx").on(t.journeyId),
     assigneeIdx: index("activities_assignee_idx").on(t.assigneeId),
+  }),
+);
+
+/** Jornadas da atividade — uma atividade pode atender a várias. */
+export const activityJourneys = pgTable(
+  "activity_journeys",
+  {
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    journeyId: uuid("journey_id")
+      .notNull()
+      .references(() => journeys.id, { onDelete: "cascade" }),
+  },
+  (t) => ({
+    pk: primaryKey({ columns: [t.activityId, t.journeyId] }),
+    journeyIdx: index("activity_journeys_journey_idx").on(t.journeyId),
   }),
 );
 
@@ -192,40 +213,51 @@ export const knowledgeKindEnum = pgEnum("knowledge_kind", [
   "contato",
 ]);
 
-export const knowledge = pgTable(
-  "knowledge",
+export const knowledge = pgTable("knowledge", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  /**
+   * @deprecated Legado, congelado desde 08/12/2026. As jornadas ficam em
+   * `knowledge_journeys`.
+   */
+  journeyId: uuid("journey_id").references(() => journeys.id, {
+    onDelete: "set null",
+  }),
+  kind: knowledgeKindEnum("kind").notNull().default("procedimento"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  createdById: uuid("created_by").references(() => assignees.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedById: uuid("updated_by").references(() => assignees.id, {
+    onDelete: "set null",
+  }),
+});
+
+/** Jornadas do conhecimento — nenhuma = geral, que vale para todas. */
+export const knowledgeJourneys = pgTable(
+  "knowledge_journeys",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
-    title: text("title").notNull(),
-    content: text("content").notNull(),
-    /** Null = conhecimento geral, que não é de uma jornada só. */
-    journeyId: uuid("journey_id").references(() => journeys.id, {
-      onDelete: "set null",
-    }),
-    kind: knowledgeKindEnum("kind").notNull().default("procedimento"),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    createdById: uuid("created_by").references(() => assignees.id, {
-      onDelete: "set null",
-    }),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    updatedById: uuid("updated_by").references(() => assignees.id, {
-      onDelete: "set null",
-    }),
+    knowledgeId: uuid("knowledge_id")
+      .notNull()
+      .references(() => knowledge.id, { onDelete: "cascade" }),
+    journeyId: uuid("journey_id")
+      .notNull()
+      .references(() => journeys.id, { onDelete: "cascade" }),
   },
   (t) => ({
-    journeyIdx: index("knowledge_journey_idx").on(t.journeyId),
+    pk: primaryKey({ columns: [t.knowledgeId, t.journeyId] }),
+    journeyIdx: index("knowledge_journeys_journey_idx").on(t.journeyId),
   }),
 );
 
-export const knowledgeRelations = relations(knowledge, ({ one }) => ({
-  journey: one(journeys, {
-    fields: [knowledge.journeyId],
-    references: [journeys.id],
-  }),
+export const knowledgeRelations = relations(knowledge, ({ many }) => ({
+  journeys: many(knowledgeJourneys),
 }));
 
 // --- Erros OM (catálogo, dentro da aba Conhecimento) ---
@@ -491,10 +523,7 @@ export const activityTagsRelations = relations(activityTags, ({ one }) => ({
 
 export const activitiesRelations = relations(activities, ({ one, many }) => ({
   stage: one(stages, { fields: [activities.stageId], references: [stages.id] }),
-  journey: one(journeys, {
-    fields: [activities.journeyId],
-    references: [journeys.id],
-  }),
+  journeys: many(activityJourneys),
   assignees: many(activityAssignees),
   tags: many(activityTags),
   statusUpdates: many(activityStatusUpdates),

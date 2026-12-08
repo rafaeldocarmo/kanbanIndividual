@@ -1,15 +1,36 @@
 "use server";
 
 import { db } from "@/db/client";
-import { knowledge } from "@/db/schema";
+import { knowledge, knowledgeJourneys } from "@/db/schema";
 import { CACHE_TAGS } from "@/db/queries";
 import { getCurrentUserId } from "@/lib/current-user";
 import { knowledgeInput } from "@/lib/validators";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { eq } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 import { z } from "zod";
 
 type ActionResult = { ok: true } | { ok: false; error: string };
+type Stmt = BatchItem<"pg">;
+
+/** Executa tudo numa ida só ao banco, de forma atômica. */
+async function runAll(stmts: Stmt[]) {
+  if (stmts.length > 0) await db.batch(stmts as [Stmt, ...Stmt[]]);
+}
+
+/** Substitui o conjunto de jornadas do item. */
+function setJourneysStmts(knowledgeId: string, ids: string[]): Stmt[] {
+  const clear = db
+    .delete(knowledgeJourneys)
+    .where(eq(knowledgeJourneys.knowledgeId, knowledgeId));
+  if (ids.length === 0) return [clear];
+  return [
+    clear,
+    db
+      .insert(knowledgeJourneys)
+      .values(ids.map((journeyId) => ({ knowledgeId, journeyId }))),
+  ];
+}
 
 const NO_IDENTITY = "Escolha quem você é no topo para escrever";
 
@@ -28,15 +49,17 @@ export async function createKnowledge(input: unknown): Promise<ActionResult> {
   }
   const me = await getCurrentUserId();
   if (!me) return { ok: false, error: NO_IDENTITY };
-  await db.insert(knowledge).values({
-    id: parsed.data.id,
-    title: parsed.data.title,
-    content: parsed.data.content,
-    journeyId: parsed.data.journeyId,
-    kind: parsed.data.kind,
-    createdById: me,
-    updatedById: me,
-  });
+  await runAll([
+    db.insert(knowledge).values({
+      id: parsed.data.id,
+      title: parsed.data.title,
+      content: parsed.data.content,
+      kind: parsed.data.kind,
+      createdById: me,
+      updatedById: me,
+    }),
+    ...setJourneysStmts(parsed.data.id, parsed.data.journeyIds).slice(1),
+  ]);
   revalidateKnowledge();
   return { ok: true };
 }
@@ -50,17 +73,19 @@ export async function updateKnowledge(input: unknown): Promise<ActionResult> {
   }
   const me = await getCurrentUserId();
   if (!me) return { ok: false, error: NO_IDENTITY };
-  await db
-    .update(knowledge)
-    .set({
-      title: parsed.data.title,
-      content: parsed.data.content,
-      journeyId: parsed.data.journeyId,
-      kind: parsed.data.kind,
-      updatedAt: new Date(),
-      updatedById: me,
-    })
-    .where(eq(knowledge.id, parsed.data.id));
+  await runAll([
+    db
+      .update(knowledge)
+      .set({
+        title: parsed.data.title,
+        content: parsed.data.content,
+        kind: parsed.data.kind,
+        updatedAt: new Date(),
+        updatedById: me,
+      })
+      .where(eq(knowledge.id, parsed.data.id)),
+    ...setJourneysStmts(parsed.data.id, parsed.data.journeyIds),
+  ]);
   revalidateKnowledge();
   return { ok: true };
 }

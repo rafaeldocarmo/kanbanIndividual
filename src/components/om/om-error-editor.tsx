@@ -11,10 +11,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { JourneyToggle } from "@/components/journeys";
 import { PeopleToggle } from "@/components/team/people-toggle";
 import { useTeam } from "@/components/team/team-provider";
 import { OM_ERROR_STATUSES, type OmErrorView } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import type { Journey, OmErrorStatus } from "@/db/schema";
 
 export type OmErrorValues = {
@@ -58,13 +58,6 @@ export function OmErrorEditor({
     return [...nomes];
   }, [team, handlers]);
 
-  const toggleJourney = (id: string) => {
-    const next = journeyIds.includes(id)
-      ? journeyIds.filter((j) => j !== id)
-      : [...journeyIds, id];
-    setJourneyIds(journeys.filter((j) => next.includes(j.id)).map((j) => j.id));
-  };
-
   const submit = () => {
     const s = symptom.trim();
     if (!s) {
@@ -106,27 +99,11 @@ export function OmErrorEditor({
         <label className="text-xs font-medium text-[var(--color-muted-foreground)]">
           Jornadas
         </label>
-        <div role="group" aria-label="Jornadas" className="flex flex-wrap gap-1">
-          {journeys.map((j) => {
-            const on = journeyIds.includes(j.id);
-            return (
-              <button
-                key={j.id}
-                type="button"
-                onClick={() => toggleJourney(j.id)}
-                aria-pressed={on}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-sm transition",
-                  on
-                    ? "bg-[var(--color-card)] ring-1 ring-[var(--color-ring)]"
-                    : "text-[var(--color-muted-foreground)] opacity-70 hover:opacity-100",
-                )}
-              >
-                {j.name}
-              </button>
-            );
-          })}
-        </div>
+        <JourneyToggle
+          journeys={journeys}
+          value={journeyIds}
+          onChange={setJourneyIds}
+        />
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -207,7 +184,9 @@ export function OmErrorEditor({
           Cancelar
         </Button>
         <span className="ml-auto text-xs text-[var(--color-muted-foreground)]">
-          {me ? "Ctrl+Enter salva" : "Escolha quem você é no topo para escrever"}
+          {me
+            ? "Ctrl+Enter salva"
+            : "Escolha quem você é no topo para escrever"}
         </span>
       </div>
     </div>

@@ -6,24 +6,20 @@ import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { useTeam } from "@/components/team/team-provider";
 import { Markdown } from "@/lib/markdown";
-import { kindLabel } from "@/lib/types";
-import type { Journey, Knowledge } from "@/db/schema";
+import { kindLabel, type KnowledgeView } from "@/lib/types";
 
 export function KnowledgePanel({
   item,
-  journeys,
   onEdit,
   onDelete,
   onBack,
 }: {
-  item: Knowledge;
-  journeys: Journey[];
+  item: KnowledgeView;
   onEdit: () => void;
   onDelete: () => void;
   onBack: () => void;
 }) {
   const { member } = useTeam();
-  const journey = journeys.find((j) => j.id === item.journeyId);
   const createdBy = member(item.createdById)?.name;
   const updatedBy = member(item.updatedById)?.name;
 
@@ -41,10 +37,16 @@ export function KnowledgePanel({
         <span className="rounded-full border border-[var(--color-border)] px-1.5 py-0.5">
           {kindLabel(item.kind)}
         </span>
-        <span>{journey?.name ?? "Geral"}</span>
+        <span>
+          {item.journeyNames.length > 0
+            ? item.journeyNames.join(" · ")
+            : "Geral"}
+        </span>
       </div>
 
-      <h2 className="mt-1.5 text-lg font-semibold leading-tight">{item.title}</h2>
+      <h2 className="mt-1.5 text-lg font-semibold leading-tight">
+        {item.title}
+      </h2>
 
       <div className="mt-3">
         <Markdown text={item.content} />

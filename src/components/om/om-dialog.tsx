@@ -16,7 +16,7 @@ import {
   type OmErrorValues,
 } from "@/components/om/om-error-editor";
 import { TeamPicker } from "@/components/team/assignee-picker";
-import { JourneyPicker } from "@/components/om/om-journeys";
+import { JourneyPicker } from "@/components/journeys";
 import { useTeam } from "@/components/team/team-provider";
 import { Markdown } from "@/lib/markdown";
 import { omStatusLabel, type OmErrorView } from "@/lib/types";

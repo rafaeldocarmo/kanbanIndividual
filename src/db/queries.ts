@@ -3,10 +3,12 @@ import {
   activities,
   activityAssignees,
   activityComments,
+  activityJourneys,
   activityStatusUpdates,
   assignees,
   journeys,
   knowledge,
+  knowledgeJourneys,
   omErrorAssignees,
   omErrorJourneys,
   omErrors,
@@ -15,7 +17,7 @@ import {
 } from "./schema";
 import { asc, eq, sql, desc } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
-import type { CommentEntry, OmErrorView } from "@/lib/types";
+import type { CommentEntry, KnowledgeView, OmErrorView } from "@/lib/types";
 
 /**
  * Tags do Data Cache. As leituras abaixo ficam em cache (sem ida ao banco a
@@ -62,48 +64,63 @@ export const getActivities = unstable_cache(_getActivities, ["activities"], {
 });
 
 async function _getActivities() {
-  const [rows, statusRows, commentRows, assigneeRows] = await Promise.all([
-    db
-      .select({
-        id: activities.id,
-        name: activities.name,
-        dueDate: activities.dueDate,
-        priority: activities.priority,
-        position: activities.position,
-        stageId: activities.stageId,
-        journeyId: activities.journeyId,
-        blockedBy: activities.blockedBy,
-        completedAt: activities.completedAt,
-        createdAt: activities.createdAt,
-        updatedAt: activities.updatedAt,
-        updatedById: activities.updatedById,
-        stageName: stages.name,
-        stageColor: stages.color,
-        journeyName: journeys.name,
-        journeyColor: journeys.color,
-      })
-      .from(activities)
-      .leftJoin(stages, eq(stages.id, activities.stageId))
-      .leftJoin(journeys, eq(journeys.id, activities.journeyId))
-      .orderBy(asc(activities.position)),
-    db
-      .select()
-      .from(activityStatusUpdates)
-      .orderBy(desc(activityStatusUpdates.createdAt)),
-    db
-      .select()
-      .from(activityComments)
-      .orderBy(asc(activityComments.createdAt)),
-    // Na ordem da equipe (a mesma de getAssignees).
-    db
-      .select({
-        activityId: activityAssignees.activityId,
-        assigneeId: activityAssignees.assigneeId,
-      })
-      .from(activityAssignees)
-      .innerJoin(assignees, eq(assignees.id, activityAssignees.assigneeId))
-      .orderBy(sql`${assignees.name} = 'Outros'`, asc(assignees.name)),
-  ]);
+  const [rows, statusRows, commentRows, assigneeRows, journeyRows] =
+    await Promise.all([
+      db
+        .select({
+          id: activities.id,
+          name: activities.name,
+          dueDate: activities.dueDate,
+          priority: activities.priority,
+          position: activities.position,
+          stageId: activities.stageId,
+          blockedBy: activities.blockedBy,
+          completedAt: activities.completedAt,
+          createdAt: activities.createdAt,
+          updatedAt: activities.updatedAt,
+          updatedById: activities.updatedById,
+          stageName: stages.name,
+          stageColor: stages.color,
+        })
+        .from(activities)
+        .leftJoin(stages, eq(stages.id, activities.stageId))
+        .orderBy(asc(activities.position)),
+      db
+        .select()
+        .from(activityStatusUpdates)
+        .orderBy(desc(activityStatusUpdates.createdAt)),
+      db
+        .select()
+        .from(activityComments)
+        .orderBy(asc(activityComments.createdAt)),
+      // Na ordem da equipe (a mesma de getAssignees).
+      db
+        .select({
+          activityId: activityAssignees.activityId,
+          assigneeId: activityAssignees.assigneeId,
+        })
+        .from(activityAssignees)
+        .innerJoin(assignees, eq(assignees.id, activityAssignees.assigneeId))
+        .orderBy(sql`${assignees.name} = 'Outros'`, asc(assignees.name)),
+      // Em ordem alfabética, a mesma dos seletores de jornada.
+      db
+        .select({
+          activityId: activityJourneys.activityId,
+          journeyId: activityJourneys.journeyId,
+          journeyName: journeys.name,
+        })
+        .from(activityJourneys)
+        .innerJoin(journeys, eq(journeys.id, activityJourneys.journeyId))
+        .orderBy(asc(journeys.name)),
+    ]);
+
+  const journeysByActivity = new Map<string, { id: string; name: string }[]>();
+  for (const r of journeyRows) {
+    const entry = { id: r.journeyId, name: r.journeyName };
+    const arr = journeysByActivity.get(r.activityId);
+    if (arr) arr.push(entry);
+    else journeysByActivity.set(r.activityId, [entry]);
+  }
 
   const assigneesByActivity = new Map<string, string[]>();
   for (const r of assigneeRows) {
@@ -138,10 +155,13 @@ async function _getActivities() {
 
   return rows.map((r) => {
     const history = statusByActivity.get(r.id) ?? [];
+    const jornadas = journeysByActivity.get(r.id) ?? [];
     return {
       ...r,
       position: String(r.position),
       assigneeIds: assigneesByActivity.get(r.id) ?? [],
+      journeyIds: jornadas.map((j) => j.id),
+      journeyNames: jornadas.map((j) => j.name),
       statusUpdates: history,
       lastStatus: history[0]?.content ?? null,
       comments: commentsByActivity.get(r.id) ?? [],
@@ -208,11 +228,42 @@ export function ensureDefaults(): Promise<void> {
 }
 
 // Mais recém-atualizados primeiro: o que a equipe mexeu por último fica à vista.
-export const getKnowledge = unstable_cache(
-  async () => db.select().from(knowledge).orderBy(desc(knowledge.updatedAt)),
-  ["knowledge"],
-  { tags: [CACHE_TAGS.knowledge] },
-);
+export const getKnowledge = unstable_cache(_getKnowledge, ["knowledge"], {
+  // Depende do conhecimento + metadados (as jornadas entram nas listas).
+  tags: [CACHE_TAGS.knowledge, CACHE_TAGS.meta],
+});
+
+async function _getKnowledge(): Promise<KnowledgeView[]> {
+  const [rows, journeyRows] = await Promise.all([
+    db.select().from(knowledge).orderBy(desc(knowledge.updatedAt)),
+    db
+      .select({
+        knowledgeId: knowledgeJourneys.knowledgeId,
+        journeyId: knowledgeJourneys.journeyId,
+        journeyName: journeys.name,
+      })
+      .from(knowledgeJourneys)
+      .innerJoin(journeys, eq(journeys.id, knowledgeJourneys.journeyId))
+      .orderBy(asc(journeys.name)),
+  ]);
+
+  const porItem = new Map<string, { id: string; name: string }[]>();
+  for (const r of journeyRows) {
+    const entry = { id: r.journeyId, name: r.journeyName };
+    const arr = porItem.get(r.knowledgeId);
+    if (arr) arr.push(entry);
+    else porItem.set(r.knowledgeId, [entry]);
+  }
+
+  return rows.map((r) => {
+    const jornadas = porItem.get(r.id) ?? [];
+    return {
+      ...r,
+      journeyIds: jornadas.map((j) => j.id),
+      journeyNames: jornadas.map((j) => j.name),
+    };
+  });
+}
 
 // Ordem das colunas do quadro: posição dentro de cada status.
 export const getOmErrors = unstable_cache(_getOmErrors, ["om-errors"], {
@@ -242,7 +293,7 @@ async function _getOmErrors(): Promise<OmErrorView[]> {
       .orderBy(asc(journeys.name)),
   ]);
 
-  const push = <T,>(map: Map<string, T[]>, key: string, value: T) => {
+  const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
     const arr = map.get(key);
     if (arr) arr.push(value);
     else map.set(key, [value]);
@@ -270,7 +321,8 @@ export async function nextPositionForOmStatus(status: string): Promise<number> {
 }
 
 export const getSavedQueries = unstable_cache(
-  async () => db.select().from(savedQueries).orderBy(asc(savedQueries.position)),
+  async () =>
+    db.select().from(savedQueries).orderBy(asc(savedQueries.position)),
   ["saved-queries"],
   { tags: [CACHE_TAGS.queries] },
 );

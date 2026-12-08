@@ -34,6 +34,7 @@ import {
   updateActivity,
 } from "@/app/actions/activities";
 import { useActivitiesContext } from "@/components/app-shell";
+import { JourneyToggle } from "@/components/journeys";
 import { useTeam } from "@/components/team/team-provider";
 import { PeopleToggle } from "@/components/team/people-toggle";
 import { DONE_STAGE } from "@/lib/team";
@@ -50,8 +51,6 @@ type Props = {
 
 const formSchema = activityInput;
 type FormValues = z.infer<typeof formSchema>;
-
-const NONE = "__none__";
 
 export function ActivityDialog({
   open,
@@ -78,7 +77,7 @@ export function ActivityDialog({
     defaultValues: {
       name: "",
       stageId: defaultStageId ?? stages[0]?.id ?? "",
-      journeyId: null,
+      journeyIds: [],
       assigneeIds: [],
       priority: "medium",
       initialStatus: "",
@@ -90,7 +89,7 @@ export function ActivityDialog({
     reset({
       name: initial?.name ?? "",
       stageId: initial?.stageId ?? defaultStageId ?? stages[0]?.id ?? "",
-      journeyId: initial?.journeyId ?? null,
+      journeyIds: initial?.journeyIds ?? [],
       // Novo item: padrão = você (como no QuickAdd).
       assigneeIds: initial?.assigneeIds ?? (me ? [me.id] : []),
       priority: initial?.priority ?? "medium",
@@ -101,15 +100,11 @@ export function ActivityDialog({
   const onSubmit = (values: FormValues) => {
     const payload = {
       ...values,
-      initialStatus: values.initialStatus?.trim()
-        ? values.initialStatus
-        : null,
+      initialStatus: values.initialStatus?.trim() ? values.initialStatus : null,
     };
 
     const stage = stages.find((s) => s.id === values.stageId);
-    const journey = values.journeyId
-      ? journeys.find((j) => j.id === values.journeyId)
-      : null;
+    const jornadas = journeys.filter((j) => values.journeyIds.includes(j.id));
 
     if (isEdit && initial) {
       const updated: ActivityView = {
@@ -117,12 +112,11 @@ export function ActivityDialog({
         name: values.name,
         priority: values.priority,
         stageId: values.stageId,
-        journeyId: values.journeyId ?? null,
+        journeyIds: jornadas.map((j) => j.id),
+        journeyNames: jornadas.map((j) => j.name),
         assigneeIds: values.assigneeIds,
         stageName: stage?.name ?? null,
         stageColor: stage?.color ?? null,
-        journeyName: journey?.name ?? null,
-        journeyColor: journey?.color ?? null,
         updatedAt: new Date(),
       };
       mutate({ type: "update", activity: updated }, () =>
@@ -147,7 +141,8 @@ export function ActivityDialog({
         priority: values.priority,
         position: "9999999999",
         stageId: values.stageId,
-        journeyId: values.journeyId ?? null,
+        journeyIds: jornadas.map((j) => j.id),
+        journeyNames: jornadas.map((j) => j.name),
         assigneeIds: values.assigneeIds,
         blockedBy: null,
         completedAt: stage?.name === DONE_STAGE ? now : null,
@@ -156,8 +151,6 @@ export function ActivityDialog({
         updatedById: me?.id ?? null,
         stageName: stage?.name ?? null,
         stageColor: stage?.color ?? null,
-        journeyName: journey?.name ?? null,
-        journeyColor: journey?.color ?? null,
         statusUpdates: statusHistory,
         lastStatus: payload.initialStatus || null,
         comments: [],
@@ -171,7 +164,7 @@ export function ActivityDialog({
   };
 
   const stageId = watch("stageId");
-  const journeyId = watch("journeyId");
+  const journeyIds = watch("journeyIds");
   const assigneeIds = watch("assigneeIds");
   const priority = watch("priority");
 
@@ -194,9 +187,8 @@ export function ActivityDialog({
 
   const handleDeleteStatus = (statusId: string) => {
     if (!initial) return;
-    mutate(
-      { type: "removeStatus", activityId: initial.id, statusId },
-      () => deleteStatusUpdate(statusId),
+    mutate({ type: "removeStatus", activityId: initial.id, statusId }, () =>
+      deleteStatusUpdate(statusId),
     );
   };
 
@@ -245,47 +237,36 @@ export function ActivityDialog({
             </Select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
-              <label className="text-xs font-medium text-[var(--color-muted-foreground)]">
-                Status
-              </label>
-              <Select value={stageId} onValueChange={(v) => setValue("stageId", v)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {stages.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1.5">
-              <label className="text-xs font-medium text-[var(--color-muted-foreground)]">
-                Jornada
-              </label>
-              <Select
-                value={journeyId ?? NONE}
-                onValueChange={(v) =>
-                  setValue("journeyId", v === NONE ? null : v)
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Sem jornada</SelectItem>
-                  {journeys.map((j) => (
-                    <SelectItem key={j.id} value={j.id}>
-                      {j.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="grid gap-1.5">
+            <label className="text-xs font-medium text-[var(--color-muted-foreground)]">
+              Status
+            </label>
+            <Select
+              value={stageId}
+              onValueChange={(v) => setValue("stageId", v)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                {stages.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-1.5">
+            <label className="text-xs font-medium text-[var(--color-muted-foreground)]">
+              Jornadas
+            </label>
+            <JourneyToggle
+              journeys={journeys}
+              value={journeyIds ?? []}
+              onChange={(ids) => setValue("journeyIds", ids)}
+            />
           </div>
 
           <div className="grid gap-1.5">
@@ -344,9 +325,7 @@ export function ActivityDialog({
                         })}
                       </span>
                       <span className="flex-1">{s.content}</span>
-                      {idx === 0 && (
-                        <Badge color="#10b981">atual</Badge>
-                      )}
+                      {idx === 0 && <Badge color="#10b981">atual</Badge>}
                       <button
                         type="button"
                         onClick={() => handleDeleteStatus(s.id)}

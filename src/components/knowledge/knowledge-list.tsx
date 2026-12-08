@@ -3,34 +3,39 @@
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { PersonAvatar } from "@/components/team/assignee-picker";
-import { kindLabel } from "@/lib/types";
+import { kindLabel, type KnowledgeView } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import type { Journey, Knowledge } from "@/db/schema";
+import type { Journey } from "@/db/schema";
 
 /** Primeira linha com texto, sem os sinais de markdown. */
 function snippet(content: string) {
   const line = content.split("\n").find((l) => l.trim()) ?? "";
-  return line.replace(/[#*`>]/g, "").replace(/^\s*[-\d.)]+\s*/, "").trim();
+  return line
+    .replace(/[#*`>]/g, "")
+    .replace(/^\s*[-\d.)]+\s*/, "")
+    .trim();
 }
 
 export type KnowledgeGroup = {
   key: string;
   name: string;
-  items: Knowledge[];
+  items: KnowledgeView[];
 };
 
 /** Agrupa por jornada, na ordem das jornadas; "Geral" por último. */
 export function groupByJourney(
-  items: Knowledge[],
+  items: KnowledgeView[],
   journeys: Journey[],
 ): KnowledgeGroup[] {
+  // Um item de várias jornadas aparece na lista de cada uma.
   const groups = journeys.map((j) => ({
     key: j.id,
     name: j.name,
-    items: items.filter((k) => k.journeyId === j.id),
+    items: items.filter((k) => k.journeyIds.includes(j.id)),
   }));
-  const geral = items.filter((k) => !k.journeyId);
-  if (geral.length > 0) groups.push({ key: "geral", name: "Geral", items: geral });
+  const geral = items.filter((k) => k.journeyIds.length === 0);
+  if (geral.length > 0)
+    groups.push({ key: "geral", name: "Geral", items: geral });
   return groups.filter((g) => g.items.length > 0);
 }
 

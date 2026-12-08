@@ -6,10 +6,16 @@ export const assigneeIds = z
   .max(20)
   .transform((ids) => [...new Set(ids)]);
 
+/** Jornadas de um item: uma ou mais (vazio = sem jornada / geral). */
+export const journeyIds = z
+  .array(z.string().uuid())
+  .max(20)
+  .transform((ids) => [...new Set(ids)]);
+
 export const activityInput = z.object({
   name: z.string().trim().min(1, "Nome obrigatório").max(200),
   stageId: z.string().uuid(),
-  journeyId: z.string().uuid().optional().nullable(),
+  journeyIds: journeyIds.default([]),
   assigneeIds: assigneeIds.default([]),
   priority: z.enum(["low", "medium", "high"]).default("medium"),
   initialStatus: z.string().trim().max(500).optional().nullable(),
@@ -122,7 +128,7 @@ export const omMoveInput = z.object({
 export const knowledgeInput = z.object({
   title: z.string().trim().min(1, "Título obrigatório").max(200),
   content: z.string().trim().min(1, "Escreva o conteúdo").max(20000),
-  journeyId: z.string().uuid().nullable(),
+  journeyIds: journeyIds.default([]),
   kind: z.enum(["procedimento", "erro", "regra", "contato"]),
 });
 export type KnowledgeInput = z.infer<typeof knowledgeInput>;

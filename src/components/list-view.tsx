@@ -55,17 +55,23 @@ type Group = {
 const RECENT_DONE = "_done24h";
 
 /**
- * Agrupado por responsável, um item com várias pessoas aparece no grupo de
- * cada uma, e o dnd-kit exige ids únicos: cada cópia arrasta como
- * `grupo::atividade`. Nos outros agrupamentos o id é o da atividade.
+ * Agrupado por responsável ou por jornada, um item com várias pessoas (ou
+ * várias jornadas) aparece no grupo de cada uma, e o dnd-kit exige ids
+ * únicos: cada cópia arrasta como `grupo::atividade`. Agrupado por status o
+ * id é o da própria atividade.
  */
 const SEP = "::";
 const activityIdOf = (dragId: string) =>
   dragId.includes(SEP) ? dragId.split(SEP)[1] : dragId;
 const groupOfDragId = (dragId: string) =>
   dragId.includes(SEP) ? dragId.split(SEP)[0] : null;
-const personOfKey = (key: string | null) =>
+/** "_none" é o grupo dos que não têm ninguém/nenhuma jornada. */
+const idOfKey = (key: string | null) =>
   key === null || key === "_none" ? null : key;
+
+/** Agrupamentos em que o mesmo item aparece em mais de um grupo. */
+const hasCopies = (group: GroupBy) =>
+  group === "assignee" || group === "journey";
 
 /** Etapa real de um grupo do agrupamento por status. */
 function stageOfKey(key: string, stages: Stage[]) {
@@ -109,9 +115,9 @@ function groupActivities(
     const groups: Group[] = journeys.map((j) => ({
       key: j.id,
       name: j.name,
-      items: activities.filter((a) => a.journeyId === j.id),
+      items: activities.filter((a) => a.journeyIds.includes(j.id)),
     }));
-    const orphans = activities.filter((a) => !a.journeyId);
+    const orphans = activities.filter((a) => a.journeyIds.length === 0);
     if (orphans.length)
       groups.push({ key: "_none", name: "Sem jornada", items: orphans });
     return groups;
@@ -254,21 +260,20 @@ export function ListView({
             previewGroupKey.key === RECENT_DONE ? new Date() : a.completedAt,
         };
       }
-      if (group === "journey")
+      const de = idOfKey(groupOfDragId(previewGroupKey.id));
+      const para = idOfKey(previewGroupKey.key);
+      if (group === "journey") {
+        const ids = reassignedIds(a.journeyIds, de, para);
+        const ordenadas = journeys.filter((j) => ids.includes(j.id));
         return {
           ...a,
-          journeyId: previewGroupKey.key === "_none" ? null : previewGroupKey.key,
+          journeyIds: ordenadas.map((j) => j.id),
+          journeyNames: ordenadas.map((j) => j.name),
         };
-      return {
-        ...a,
-        assigneeIds: reassignedIds(
-          a.assigneeIds,
-          personOfKey(groupOfDragId(previewGroupKey.id)),
-          personOfKey(previewGroupKey.key),
-        ),
-      };
+      }
+      return { ...a, assigneeIds: reassignedIds(a.assigneeIds, de, para) };
     });
-  }, [activities, previewGroupKey, group, stages]);
+  }, [activities, previewGroupKey, group, stages, journeys]);
 
   const groups = React.useMemo(
     () => groupActivities(effective, group, visibleStages, journeys, assignees),
@@ -281,7 +286,7 @@ export function ListView({
    *  id de origem ao mudar de grupo (senão o dnd-kit a perde). */
   const dragIdFor = React.useCallback(
     (groupKey: string, a: ActivityView) => {
-      if (group !== "assignee") return a.id;
+      if (!hasCopies(group)) return a.id;
       if (activeId && a.id === activityIdOf(activeId)) {
         const current = previewGroupKey?.key ?? groupOfDragId(activeId);
         if (groupKey === current) return activeId;
@@ -310,11 +315,16 @@ export function ListView({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
   );
 
   const resolveTargetGroupKey = React.useCallback(
-    (overId: string, overData: { type?: string; groupKey?: string } | undefined) => {
+    (
+      overId: string,
+      overData: { type?: string; groupKey?: string } | undefined,
+    ) => {
       if (overData?.type === "group") return overData.groupKey ?? null;
       return groupIndex.get(overId) ?? null;
     },
@@ -328,8 +338,7 @@ export function ListView({
       const a = activities.find((x) => x.id === activityIdOf(dragId));
       if (!a) return null;
       if (group === "status") return statusKeyOf(a, Date.now());
-      if (group === "journey") return a.journeyId ?? "_none";
-      // A cópia sabe de que grupo de pessoa saiu.
+      // A cópia sabe de que grupo (pessoa ou jornada) saiu.
       return groupOfDragId(dragId) ?? "_none";
     },
     [activities, group],
@@ -343,8 +352,7 @@ export function ListView({
     const { active, over } = e;
     if (!over) return;
     const overData = over.data.current as
-      | { type?: string; groupKey?: string }
-      | undefined;
+      { type?: string; groupKey?: string } | undefined;
     const targetKey = resolveTargetGroupKey(over.id as string, overData);
     if (!targetKey) return;
     const originalKey = originalGroupOf(active.id as string);
@@ -375,8 +383,7 @@ export function ListView({
     if (!over) return;
 
     const overData = over.data.current as
-      | { type?: string; groupKey?: string }
-      | undefined;
+      { type?: string; groupKey?: string } | undefined;
     const targetKey = resolveTargetGroupKey(over.id as string, overData);
     if (!targetKey) return;
 
@@ -442,7 +449,7 @@ export function ListView({
     const payload: {
       id: string;
       toStageId?: string;
-      toJourneyId?: string | null;
+      toJourneyIds?: string[];
       toAssigneeIds?: string[];
       beforeId?: string | null;
       afterId?: string | null;
@@ -456,19 +463,25 @@ export function ListView({
       action.stageName = stage?.name ?? null;
       action.stageColor = stage?.color ?? null;
     } else if (group === "journey") {
-      const v = targetKey === "_none" ? null : targetKey;
-      const j = v ? journeys.find((x) => x.id === v) : null;
-      payload.toJourneyId = v;
-      action.journeyId = v;
-      action.journeyName = j?.name ?? null;
-      action.journeyColor = j?.color ?? null;
+      // Sai a jornada do grupo de origem e entra a do destino; as outras
+      // ficam. Soltar em "Sem jornada" tira todas, como no de responsável.
+      const current = activities.find((a) => a.id === activityId);
+      const ids = reassignedIds(
+        current?.journeyIds ?? [],
+        idOfKey(groupOfDragId(activeIdStr)),
+        idOfKey(targetKey),
+      );
+      const ordenadas = journeys.filter((j) => ids.includes(j.id));
+      payload.toJourneyIds = ordenadas.map((j) => j.id);
+      action.journeyIds = ordenadas.map((j) => j.id);
+      action.journeyNames = ordenadas.map((j) => j.name);
     } else {
       // Handoff: sai quem era o grupo de origem, entra o de destino.
       const current = activities.find((a) => a.id === activityId);
       const ids = reassignedIds(
         current?.assigneeIds ?? [],
-        personOfKey(groupOfDragId(activeIdStr)),
-        personOfKey(targetKey),
+        idOfKey(groupOfDragId(activeIdStr)),
+        idOfKey(targetKey),
       );
       payload.toAssigneeIds = ids;
       action.assigneeIds = ids;

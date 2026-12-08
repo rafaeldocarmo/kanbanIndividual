@@ -12,10 +12,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useTeam } from "@/components/team/team-provider";
-import { KNOWLEDGE_KINDS } from "@/lib/types";
-import type { Journey, Knowledge, KnowledgeKind } from "@/db/schema";
-
-const GERAL = "__geral__";
+import { JourneyToggle } from "@/components/journeys";
+import { KNOWLEDGE_KINDS, type KnowledgeView } from "@/lib/types";
+import type { Journey, KnowledgeKind } from "@/db/schema";
 
 /**
  * Formulário de criar/editar. Ocupa o mesmo lugar do painel de leitura — a
@@ -28,22 +27,22 @@ export function KnowledgeEditor({
   onCancel,
   onSave,
 }: {
-  item: Knowledge | null;
+  item: KnowledgeView | null;
   journeys: Journey[];
   defaultJourneyId: string | null;
   onCancel: () => void;
   onSave: (values: {
     title: string;
     content: string;
-    journeyId: string | null;
+    journeyIds: string[];
     kind: KnowledgeKind;
   }) => void;
 }) {
   const { me } = useTeam();
   const [title, setTitle] = React.useState(item?.title ?? "");
   const [content, setContent] = React.useState(item?.content ?? "");
-  const [journeyId, setJourneyId] = React.useState<string | null>(
-    item ? item.journeyId : defaultJourneyId,
+  const [journeyIds, setJourneyIds] = React.useState<string[]>(
+    item ? item.journeyIds : defaultJourneyId ? [defaultJourneyId] : [],
   );
   const [kind, setKind] = React.useState<KnowledgeKind>(
     item?.kind ?? "procedimento",
@@ -64,7 +63,7 @@ export function KnowledgeEditor({
       toast.error("Escreva o conteúdo");
       return;
     }
-    onSave({ title: t, content: c, journeyId, kind });
+    onSave({ title: t, content: c, journeyIds, kind });
   };
 
   return (
@@ -78,23 +77,12 @@ export function KnowledgeEditor({
         maxLength={200}
       />
 
-      <div className="flex flex-wrap gap-2">
-        <Select
-          value={journeyId ?? GERAL}
-          onValueChange={(v) => setJourneyId(v === GERAL ? null : v)}
-        >
-          <SelectTrigger className="w-[150px]">
-            <SelectValue placeholder="Jornada" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={GERAL}>Geral</SelectItem>
-            {journeys.map((j) => (
-              <SelectItem key={j.id} value={j.id}>
-                {j.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      <div className="flex flex-wrap items-center gap-2">
+        <JourneyToggle
+          journeys={journeys}
+          value={journeyIds}
+          onChange={setJourneyIds}
+        />
 
         <Select value={kind} onValueChange={(v) => setKind(v as KnowledgeKind)}>
           <SelectTrigger className="w-[170px]">
@@ -134,7 +122,9 @@ export function KnowledgeEditor({
           Cancelar
         </Button>
         <span className="ml-auto text-xs text-[var(--color-muted-foreground)]">
-          {me ? "Ctrl+Enter salva" : "Escolha quem você é no topo para escrever"}
+          {me
+            ? "Ctrl+Enter salva"
+            : "Escolha quem você é no topo para escrever"}
         </span>
       </div>
     </div>

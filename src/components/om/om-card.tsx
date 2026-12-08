@@ -5,7 +5,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Bug } from "lucide-react";
 import { TeamPicker } from "@/components/team/assignee-picker";
-import { JourneyPicker } from "@/components/om/om-journeys";
+import { JourneyPicker } from "@/components/journeys";
 import { stalenessFrom } from "@/lib/team";
 import { cn } from "@/lib/utils";
 import type { OmErrorView } from "@/lib/types";

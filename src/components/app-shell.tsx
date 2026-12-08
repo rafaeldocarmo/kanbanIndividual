@@ -56,9 +56,8 @@ export type Mutation =
       stageId?: string;
       stageName?: string | null;
       stageColor?: string | null;
-      journeyId?: string | null;
-      journeyName?: string | null;
-      journeyColor?: string | null;
+      journeyIds?: string[];
+      journeyNames?: string[];
       assigneeIds?: string[];
       position?: string;
     }
@@ -102,7 +101,8 @@ function reducer(state: ActivityView[], action: Stamped): ActivityView[] {
         // Reordenar na mesma coluna não conta como atualização (igual ao servidor).
         const changed =
           (action.stageId !== undefined && action.stageId !== a.stageId) ||
-          (action.journeyId !== undefined && action.journeyId !== a.journeyId) ||
+          (action.journeyIds !== undefined &&
+            action.journeyIds.join() !== a.journeyIds.join()) ||
           (action.assigneeIds !== undefined &&
             action.assigneeIds.join() !== a.assigneeIds.join());
         const out: ActivityView = changed ? touch(a) : { ...a };
@@ -112,18 +112,16 @@ function reducer(state: ActivityView[], action: Stamped): ActivityView[] {
           out.stageColor = action.stageColor ?? null;
           out.completedAt = completionAfter(a, out);
         }
-        if (action.journeyId !== undefined) {
-          out.journeyId = action.journeyId;
-          out.journeyName = action.journeyName ?? null;
-          out.journeyColor = action.journeyColor ?? null;
+        if (action.journeyIds !== undefined) {
+          out.journeyIds = action.journeyIds;
+          out.journeyNames = action.journeyNames ?? [];
         }
-        if (action.assigneeIds !== undefined) out.assigneeIds = action.assigneeIds;
+        if (action.assigneeIds !== undefined)
+          out.assigneeIds = action.assigneeIds;
         if (action.position !== undefined) out.position = action.position;
         return out;
       });
-      return next.sort(
-        (a, b) => Number(a.position) - Number(b.position),
-      );
+      return next.sort((a, b) => Number(a.position) - Number(b.position));
     }
     case "addStatus":
       return state.map((a) =>
@@ -281,10 +279,10 @@ export function AppShell({
   }, []);
 
   const editing = editingId
-    ? optimisticActivities.find((a) => a.id === editingId) ?? null
+    ? (optimisticActivities.find((a) => a.id === editingId) ?? null)
     : null;
   const viewing = viewingId
-    ? optimisticActivities.find((a) => a.id === viewingId) ?? null
+    ? (optimisticActivities.find((a) => a.id === viewingId) ?? null)
     : null;
 
   // Sem identidade escolhida, "Minhas" não tem como filtrar: vale "Da equipe".
@@ -300,7 +298,7 @@ export function AppShell({
       return (
         a.name.toLowerCase().includes(q) ||
         a.lastStatus?.toLowerCase().includes(q) ||
-        a.journeyName?.toLowerCase().includes(q) ||
+        a.journeyNames.some((n) => n.toLowerCase().includes(q)) ||
         a.assigneeIds.some((id) =>
           member(id)?.name.toLowerCase().includes(q),
         ) ||
@@ -337,25 +335,25 @@ export function AppShell({
           />
           <div className="flex-1 min-h-0 overflow-hidden px-4 py-3">
             <div className="scrollbar-hide h-full overflow-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-sm">
-            {view === "board" ? (
-              <BoardView
-                activities={filtered}
-                stages={visibleStages}
-                lanes={lanes}
-                onView={openView}
-              />
-            ) : (
-              <ListView
-                activities={filtered}
-                stages={data.stages}
-                visibleStages={visibleStages}
-                journeys={data.journeys}
-                assignees={data.assignees}
-                group={group}
-                onEdit={openEdit}
-                onView={openView}
-              />
-            )}
+              {view === "board" ? (
+                <BoardView
+                  activities={filtered}
+                  stages={visibleStages}
+                  lanes={lanes}
+                  onView={openView}
+                />
+              ) : (
+                <ListView
+                  activities={filtered}
+                  stages={data.stages}
+                  visibleStages={visibleStages}
+                  journeys={data.journeys}
+                  assignees={data.assignees}
+                  group={group}
+                  onEdit={openEdit}
+                  onView={openView}
+                />
+              )}
             </div>
           </div>
         </div>

@@ -53,6 +53,51 @@ export function JourneyChips({
   );
 }
 
+/**
+ * Escolha de uma ou mais jornadas num formulário: um botão por jornada, que
+ * liga/desliga. Irmão do `PeopleToggle`.
+ */
+export function JourneyToggle({
+  journeys,
+  value,
+  onChange,
+}: {
+  journeys: Journey[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const toggle = (id: string) => {
+    const next = value.includes(id)
+      ? value.filter((x) => x !== id)
+      : [...value, id];
+    onChange(journeys.filter((j) => next.includes(j.id)).map((j) => j.id));
+  };
+
+  return (
+    <div role="group" aria-label="Jornadas" className="flex flex-wrap gap-1">
+      {journeys.map((j) => {
+        const on = value.includes(j.id);
+        return (
+          <button
+            key={j.id}
+            type="button"
+            onClick={() => toggle(j.id)}
+            aria-pressed={on}
+            className={cn(
+              "rounded-full px-2.5 py-1 text-sm transition",
+              on
+                ? "bg-[var(--color-card)] ring-1 ring-[var(--color-ring)]"
+                : "text-[var(--color-muted-foreground)] opacity-70 hover:opacity-100",
+            )}
+          >
+            {j.name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Mesma ideia do seletor de pessoas: trocar sem abrir o cartão. */
 export function JourneyPicker({
   journeys,
@@ -66,7 +111,9 @@ export function JourneyPicker({
   empty?: "icone" | "texto";
 }) {
   const setIds = (next: string[]) => {
-    const ordered = journeys.filter((j) => next.includes(j.id)).map((j) => j.id);
+    const ordered = journeys
+      .filter((j) => next.includes(j.id))
+      .map((j) => j.id);
     if (ordered.join() === ids.join()) return;
     onChange(ordered);
   };
@@ -101,7 +148,9 @@ export function JourneyPicker({
                     e.preventDefault();
                     e.stopPropagation();
                     setIds(
-                      marcada ? ids.filter((id) => id !== j.id) : [...ids, j.id],
+                      marcada
+                        ? ids.filter((id) => id !== j.id)
+                        : [...ids, j.id],
                     );
                   }}
                   aria-label={

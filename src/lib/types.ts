@@ -24,7 +24,10 @@ export type ActivityView = {
   priority: "low" | "medium" | "high";
   position: string;
   stageId: string;
-  journeyId: string | null;
+  /** Uma ou mais jornadas (vazio = sem jornada), em ordem alfabética. */
+  journeyIds: string[];
+  /** Os nomes das mesmas jornadas, na mesma ordem — para os cartões. */
+  journeyNames: string[];
   /** Um ou mais responsáveis (vazio = sem responsável), na ordem da equipe. */
   assigneeIds: string[];
   blockedBy: string | null;
@@ -34,8 +37,6 @@ export type ActivityView = {
   updatedById: string | null;
   stageName: string | null;
   stageColor: string | null;
-  journeyName: string | null;
-  journeyColor: string | null;
   statusUpdates: StatusEntry[];
   lastStatus: string | null;
   /** Mais antigo → mais recente (ordem de conversa). */
@@ -53,9 +54,15 @@ export const KNOWLEDGE_KINDS: { id: KnowledgeKind; label: string }[] = [
 export const kindLabel = (kind: KnowledgeKind) =>
   KNOWLEDGE_KINDS.find((k) => k.id === kind)?.label ?? kind;
 
+/** Conhecimento com as jornadas que vêm da tabela de ligação. */
+export type KnowledgeView = Knowledge & {
+  journeyIds: string[];
+  journeyNames: string[];
+};
+
 export type KnowledgeBootstrap = {
   journeys: Journey[];
-  items: Knowledge[];
+  items: KnowledgeView[];
 };
 
 /** Colunas do Kanban OM, na ordem do fluxo. */

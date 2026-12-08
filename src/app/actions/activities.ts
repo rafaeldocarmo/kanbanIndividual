@@ -5,6 +5,7 @@ import {
   activities,
   activityAssignees,
   activityComments,
+  activityJourneys,
   activityStatusUpdates,
 } from "@/db/schema";
 import { CACHE_TAGS, getStages, nextPositionForStage } from "@/db/queries";
@@ -16,6 +17,7 @@ import {
   assignInput,
   blockedByInput,
   commentInput,
+  journeyIds as journeyIdsSchema,
   statusUpdateInput,
 } from "@/lib/validators";
 import { revalidatePath, revalidateTag } from "next/cache";
@@ -43,6 +45,28 @@ function setAssigneesStmts(activityId: string, ids: string[]): Stmt[] {
       .insert(activityAssignees)
       .values(ids.map((assigneeId) => ({ activityId, assigneeId }))),
   ];
+}
+
+/** Substitui o conjunto de jornadas da atividade. */
+function setJourneysStmts(activityId: string, ids: string[]): Stmt[] {
+  const clear = db
+    .delete(activityJourneys)
+    .where(eq(activityJourneys.activityId, activityId));
+  if (ids.length === 0) return [clear];
+  return [
+    clear,
+    db
+      .insert(activityJourneys)
+      .values(ids.map((journeyId) => ({ activityId, journeyId }))),
+  ];
+}
+
+async function journeysOf(activityId: string) {
+  const rows = await db
+    .select({ id: activityJourneys.journeyId })
+    .from(activityJourneys)
+    .where(eq(activityJourneys.activityId, activityId));
+  return rows.map((r) => r.id);
 }
 
 async function assigneesOf(activityId: string) {
@@ -95,13 +119,13 @@ export async function createActivity(input: unknown): Promise<ActionResult> {
       name: parsed.data.name,
       dueDate: today,
       stageId: parsed.data.stageId,
-      journeyId: parsed.data.journeyId ?? null,
       priority: parsed.data.priority,
       position: position.toString(),
       updatedById: me,
       completedAt: done ? new Date() : null,
     }),
     ...setAssigneesStmts(id, parsed.data.assigneeIds).slice(1),
+    ...setJourneysStmts(id, parsed.data.journeyIds).slice(1),
   ];
   if (parsed.data.initialStatus && parsed.data.initialStatus.trim()) {
     stmts.push(
@@ -134,7 +158,6 @@ export async function updateActivity(input: unknown): Promise<ActionResult> {
       .set({
         name: parsed.data.name,
         stageId: parsed.data.stageId,
-        journeyId: parsed.data.journeyId ?? null,
         priority: parsed.data.priority,
         updatedAt: new Date(),
         updatedById: me,
@@ -142,6 +165,7 @@ export async function updateActivity(input: unknown): Promise<ActionResult> {
       })
       .where(eq(activities.id, parsed.data.id)),
     ...setAssigneesStmts(parsed.data.id, parsed.data.assigneeIds),
+    ...setJourneysStmts(parsed.data.id, parsed.data.journeyIds),
   ]);
 
   if (parsed.data.initialStatus && parsed.data.initialStatus.trim()) {
@@ -181,7 +205,9 @@ export async function deleteStatusUpdate(id: string): Promise<ActionResult> {
   if (!z.string().uuid().safeParse(id).success) {
     return { ok: false, error: "ID inválido" };
   }
-  await db.delete(activityStatusUpdates).where(eq(activityStatusUpdates.id, id));
+  await db
+    .delete(activityStatusUpdates)
+    .where(eq(activityStatusUpdates.id, id));
   revalidateActivities();
   return { ok: true };
 }
@@ -205,11 +231,12 @@ export async function duplicateActivity(id: string): Promise<ActionResult> {
     .where(eq(activities.id, id))
     .limit(1);
   if (!src) return { ok: false, error: "Atividade não encontrada" };
-  const [position, me, done, srcAssignees] = await Promise.all([
+  const [position, me, done, srcAssignees, srcJourneys] = await Promise.all([
     nextPositionForStage(src.stageId),
     getCurrentUserId(),
     isDoneStage(src.stageId),
     assigneesOf(src.id),
+    journeysOf(src.id),
   ]);
   const copyId = crypto.randomUUID();
   await runAll([
@@ -218,13 +245,13 @@ export async function duplicateActivity(id: string): Promise<ActionResult> {
       name: `${src.name} (cópia)`,
       dueDate: src.dueDate,
       stageId: src.stageId,
-      journeyId: src.journeyId,
       priority: src.priority,
       position: position.toString(),
       updatedById: me,
       completedAt: done ? new Date() : null,
     }),
     ...setAssigneesStmts(copyId, srcAssignees).slice(1),
+    ...setJourneysStmts(copyId, srcJourneys).slice(1),
   ]);
 
   revalidateActivities();
@@ -234,7 +261,7 @@ export async function duplicateActivity(id: string): Promise<ActionResult> {
 const moveSchema = z.object({
   id: z.string().uuid(),
   toStageId: z.string().uuid().optional(),
-  toJourneyId: z.string().uuid().nullable().optional(),
+  toJourneyIds: journeyIdsSchema.optional(),
   toAssigneeIds: assigneeIds.optional(),
   beforeId: z.string().uuid().optional().nullable(),
   afterId: z.string().uuid().optional().nullable(),
@@ -245,7 +272,7 @@ export async function moveActivity(input: unknown): Promise<ActionResult> {
   if (!parsed.success) {
     return { ok: false, error: "Movimento inválido" };
   }
-  const { id, toStageId, toJourneyId, toAssigneeIds, beforeId, afterId } =
+  const { id, toStageId, toJourneyIds, toAssigneeIds, beforeId, afterId } =
     parsed.data;
 
   const [beforeRow, afterRow, currentRow] = await Promise.all([
@@ -272,7 +299,9 @@ export async function moveActivity(input: unknown): Promise<ActionResult> {
           .limit(1),
   ]);
 
-  const beforePos = beforeRow[0]?.position ? Number(beforeRow[0].position) : null;
+  const beforePos = beforeRow[0]?.position
+    ? Number(beforeRow[0].position)
+    : null;
   const afterPos = afterRow[0]?.position ? Number(afterRow[0].position) : null;
   const stageForPos = toStageId ?? currentRow[0]?.stageId;
 
@@ -298,16 +327,16 @@ export async function moveActivity(input: unknown): Promise<ActionResult> {
     updates.completedAt = await completedAtFor(toStageId);
     changed.push(sql`${activities.stageId} is distinct from ${toStageId}`);
   }
-  if (toJourneyId !== undefined) {
-    updates.journeyId = toJourneyId;
-    changed.push(sql`${activities.journeyId} is distinct from ${toJourneyId}`);
-  }
-  // Responsáveis: arrastar entre raias/grupos de pessoa troca o conjunto.
+  // Arrastar entre grupos de pessoa ou de jornada troca o conjunto.
   const assigneesChanged =
-    toAssigneeIds !== undefined && !sameSet(await assigneesOf(id), toAssigneeIds);
-  if (assigneesChanged || changed.length > 0) {
+    toAssigneeIds !== undefined &&
+    !sameSet(await assigneesOf(id), toAssigneeIds);
+  const journeysChanged =
+    toJourneyIds !== undefined && !sameSet(await journeysOf(id), toJourneyIds);
+  const setsChanged = assigneesChanged || journeysChanged;
+  if (setsChanged || changed.length > 0) {
     const me = await getCurrentUserId();
-    if (assigneesChanged) {
+    if (setsChanged) {
       updates.updatedAt = new Date();
       updates.updatedById = me;
     } else {
@@ -321,6 +350,9 @@ export async function moveActivity(input: unknown): Promise<ActionResult> {
     db.update(activities).set(updates).where(eq(activities.id, id)),
     ...(assigneesChanged && toAssigneeIds
       ? setAssigneesStmts(id, toAssigneeIds)
+      : []),
+    ...(journeysChanged && toJourneyIds
+      ? setJourneysStmts(id, toJourneyIds)
       : []),
   ]);
 

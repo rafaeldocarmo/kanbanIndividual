@@ -23,7 +23,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { Bug, ChevronDown, ChevronRight, GripVertical } from "lucide-react";
 import { TeamPicker } from "@/components/team/assignee-picker";
-import { JourneyPicker } from "@/components/om/om-journeys";
+import { JourneyPicker } from "@/components/journeys";
 import {
   groupByStatus,
   resolveMove,

@@ -46,10 +46,13 @@ O responsável é o eixo da interface: as duas perguntas são "o que é meu?" e 
 ### Geral
 
 - Criar, editar, duplicar, excluir e visualizar atividades
-- Campos: nome, descrição, data, jornada, responsáveis, status, prioridade
+- Campos: nome, descrição, data, **uma ou mais jornadas**, responsáveis, status, prioridade
 - Etapas configuráveis em tabela (padrão: Backlog / Em Análise / Concluído)
 - Visualizações **Lista** (agrupada) e **Quadro** (Kanban) — alternância sem recarregar
-- Agrupar por **Status**, **Jornada** ou **Responsável**
+- Agrupar por **Status**, **Jornada** ou **Responsável**. Como um item pode
+  ter várias jornadas (e vários responsáveis), ele aparece no grupo de cada
+  uma; arrastar de um grupo para outro troca só aquela jornada/pessoa e deixa
+  as demais onde estavam
 - **Drag-and-drop** entre colunas no Quadro
 - **Mover para…** rápido no menu de cada linha da Lista (também acessível por teclado)
 - Busca instantânea (debounced, client-side)
@@ -58,7 +61,8 @@ O responsável é o eixo da interface: as duas perguntas são "o que é meu?" e 
 - Optimistic UI no DnD com rollback em falha
 - **Banco de Conhecimento** (`/conhecimento`): espaço da equipe para o que se
   aprende das jornadas. Cada item tem título, texto com formatação básica
-  (markdown mínimo renderizado sem `dangerouslySetInnerHTML`), jornada e tipo
+  (markdown mínimo renderizado sem `dangerouslySetInnerHTML`), **uma ou mais
+  jornadas** (nenhuma = Geral) e tipo
   (Procedimento, Erro conhecido, Regra/Combinado, Contato). Lista agrupada por
   jornada à esquerda e leitura/edição à direita; busca, filtros de jornada e
   tipo, e o item aberto vai para a URL (link compartilhável). Qualquer um
@@ -94,8 +98,10 @@ activity_assignees (activity_id, assignee_id)   ← um ou mais responsáveis
 activity_comments  (id, activity_id, author_id?, content, created_at)
 
 saved_queries(id, title, query, position, created_at, updated_at)
-knowledge    (id, title, content, journey_id?, kind,
+knowledge    (id, title, content, kind,
               created_at, created_by?, updated_at, updated_by?)
+activity_journeys  (activity_id, journey_id)    ← uma ou mais jornadas
+knowledge_journeys (knowledge_id, journey_id)   ← uma ou mais jornadas
 om_errors    (id, symptom, detail?, status, position numeric,
               handled_by?, defect_id?, fixed_at?,
               created_at, created_by?, updated_at, updated_by?)
@@ -107,6 +113,7 @@ om_error_journeys  (om_error_id, journey_id)    ← uma ou mais jornadas
 - `activities.position` usa **fractional indexing** (numeric) — reordenar sem reescrever vizinhos. Inserções entre A e B usam `(posA + posB) / 2`.
 - `journey` e `assignee` em tabelas (não enum) → editáveis pelo usuário no futuro
 - `activities.assignee_id` é legado (congelado desde a migração para `activity_assignees`); segue no schema como `@deprecated` só para poder desfazer
+- `activities.journey_id` e `knowledge.journey_id` idem, desde a migração para `activity_journeys` / `knowledge_journeys` (08/12/2026): as colunas ficam no banco porque o app publicado ainda as lê até o deploy seguinte
 - As telas **Notas & Lembretes** e **Foco do dia** saíram em 02/10/2026. As tabelas (`notes`, `reminders`, `links`, `board_items`, `board_checkins`) continuam no schema com os dados: tirá-las de lá faria um `db:push` futuro apagar tudo
 
 ### Camadas
@@ -127,8 +134,11 @@ src/
     app-shell.tsx          -- estado client (busca/view/group/dialog)
     knowledge/             -- KnowledgeShell (useOptimistic), lista, painel e editor
     om/                    -- OmShell, quadro e lista (dnd-kit compartilhado em
-                              om-move.ts), cartão, diálogo, editor e seletor
-                              de jornadas; o de pessoas é o TeamPicker do Kanban
+                              om-move.ts), cartão, diálogo e editor; os
+                              seletores de jornada e de pessoa são os mesmos
+                              do Kanban (journeys.tsx e TeamPicker)
+    journeys.tsx           -- seletores de jornada (chips, dropdown e toggle),
+                              compartilhados pelo Kanban, OM e Conhecimento
     toolbar.tsx            -- busca, agrupar, alternar visão, novo
     list-view.tsx          -- agrupamento dinâmico
     board-view.tsx         -- DnD com @dnd-kit

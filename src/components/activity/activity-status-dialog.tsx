@@ -70,18 +70,16 @@ export function ActivityStatusDialog({
     if (!content) return;
     const tempId = `temp-${crypto.randomUUID()}`;
     const status = { id: tempId, content, createdAt: new Date() };
-    mutate(
-      { type: "addStatus", activityId: activity.id, status },
-      () => addStatusUpdate({ activityId: activity.id, content }),
+    mutate({ type: "addStatus", activityId: activity.id, status }, () =>
+      addStatusUpdate({ activityId: activity.id, content }),
     );
     setPending("");
     inputRef.current?.focus();
   };
 
   const handleDelete = (statusId: string) => {
-    mutate(
-      { type: "removeStatus", activityId: activity.id, statusId },
-      () => deleteStatusUpdate(statusId),
+    mutate({ type: "removeStatus", activityId: activity.id, statusId }, () =>
+      deleteStatusUpdate(statusId),
     );
   };
 
@@ -105,9 +103,8 @@ export function ActivityStatusDialog({
   };
 
   const handleDeleteComment = (commentId: string) => {
-    mutate(
-      { type: "removeComment", activityId: activity.id, commentId },
-      () => deleteComment(commentId),
+    mutate({ type: "removeComment", activityId: activity.id, commentId }, () =>
+      deleteComment(commentId),
     );
   };
 
@@ -118,9 +115,9 @@ export function ActivityStatusDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[88vh] max-w-lg gap-3 overflow-y-auto">
         <DialogHeader className="pr-20">
-          {activity.journeyName && (
+          {activity.journeyNames.length > 0 && (
             <div className="mb-0.5 text-xs font-semibold uppercase tracking-wide text-[var(--color-muted-foreground)]">
-              {activity.journeyName}
+              {activity.journeyNames.join(" · ")}
             </div>
           )}
           <DialogTitle className="break-words leading-tight">

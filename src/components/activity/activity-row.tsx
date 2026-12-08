@@ -37,10 +37,7 @@ import {
 } from "@/app/actions/activities";
 import { useActivitiesContext } from "@/components/app-shell";
 import { AssigneePicker } from "@/components/team/assignee-picker";
-import {
-  BlockedByControl,
-  BlockedByItems,
-} from "@/components/team/blocked-by";
+import { BlockedByControl, BlockedByItems } from "@/components/team/blocked-by";
 import { StaleBadge } from "@/components/team/stale-badge";
 import { useTeam } from "@/components/team/team-provider";
 import { DONE_STAGE, completedAgo, isRecentlyDone } from "@/lib/team";
@@ -68,11 +65,17 @@ function ActivityRowImpl({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const due = activity.dueDate ? parseISO(activity.dueDate) : null;
   const isDone = activity.stageName === DONE_STAGE;
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({
-      id: dragId ?? activity.id,
-      data: { type: "activity", activityId: activity.id },
-    });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: dragId ?? activity.id,
+    data: { type: "activity", activityId: activity.id },
+  });
   const style: React.CSSProperties = {
     transform: CSS.Translate.toString(transform),
     transition,
@@ -148,9 +151,11 @@ function ActivityRowImpl({
           isDone && "line-through text-[var(--color-muted-foreground)]",
         )}
       >
-        {activity.journeyName && (
+        {activity.journeyNames.length > 0 && (
           <>
-            <span className="font-semibold">{activity.journeyName}</span>
+            <span className="font-semibold">
+              {activity.journeyNames.join(" · ")}
+            </span>
             <span className="text-[var(--color-muted-foreground)]"> — </span>
           </>
         )}
@@ -189,9 +194,7 @@ function ActivityRowImpl({
             {format(due, "dd MMM", { locale: ptBR })}
           </span>
         )}
-        {showStage && activity.stageName && (
-          <Badge>{activity.stageName}</Badge>
-        )}
+        {showStage && activity.stageName && <Badge>{activity.stageName}</Badge>}
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <button

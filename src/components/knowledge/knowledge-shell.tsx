@@ -25,7 +25,11 @@ import {
   deleteKnowledge,
   updateKnowledge,
 } from "@/app/actions/knowledge";
-import { KNOWLEDGE_KINDS, type KnowledgeBootstrap } from "@/lib/types";
+import {
+  KNOWLEDGE_KINDS,
+  type KnowledgeBootstrap,
+  type KnowledgeView,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { Knowledge } from "@/db/schema";
 
@@ -33,9 +37,9 @@ const ALL = "all";
 const GERAL = "geral";
 
 type Mutation =
-  { op: "upsert"; item: Knowledge } | { op: "delete"; id: string };
+  { op: "upsert"; item: KnowledgeView } | { op: "delete"; id: string };
 
-function reducer(state: Knowledge[], action: Mutation): Knowledge[] {
+function reducer(state: KnowledgeView[], action: Mutation): KnowledgeView[] {
   const next =
     action.op === "delete"
       ? state.filter((k) => k.id !== action.id)
@@ -116,8 +120,11 @@ export function KnowledgeShell({
     const q = search.trim().toLowerCase();
     return items.filter((k) => {
       if (journey !== ALL) {
-        const key = k.journeyId ?? GERAL;
-        if (key !== journey) return false;
+        const bate =
+          journey === GERAL
+            ? k.journeyIds.length === 0
+            : k.journeyIds.includes(journey);
+        if (!bate) return false;
       }
       if (kind !== ALL && k.kind !== kind) return false;
       if (!q) return true;
@@ -145,14 +152,22 @@ export function KnowledgeShell({
   const save = (values: {
     title: string;
     content: string;
-    journeyId: string | null;
+    journeyIds: string[];
     kind: Knowledge["kind"];
   }) => {
     const now = new Date();
+    const jornadas = data.journeys.filter((j) =>
+      values.journeyIds.includes(j.id),
+    );
+    const comJornadas = {
+      ...values,
+      journeyIds: jornadas.map((j) => j.id),
+      journeyNames: jornadas.map((j) => j.name),
+    };
     if (editing === "current" && selected) {
-      const updated: Knowledge = {
+      const updated: KnowledgeView = {
         ...selected,
-        ...values,
+        ...comJornadas,
         updatedAt: now,
         updatedById: me?.id ?? null,
       };
@@ -161,9 +176,10 @@ export function KnowledgeShell({
       );
     } else {
       const id = crypto.randomUUID();
-      const created: Knowledge = {
+      const created: KnowledgeView = {
         id,
-        ...values,
+        ...comJornadas,
+        journeyId: null,
         createdAt: now,
         createdById: me?.id ?? null,
         updatedAt: now,
@@ -287,7 +303,6 @@ export function KnowledgeShell({
             ) : selected ? (
               <KnowledgePanel
                 item={selected}
-                journeys={data.journeys}
                 onEdit={() => (me ? setEditing("current") : startNew())}
                 onDelete={remove}
                 onBack={() => setSelectedId("")}
